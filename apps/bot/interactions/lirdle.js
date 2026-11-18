@@ -194,6 +194,7 @@ function startPolling(client, { guildId, channelId, messageId, date, message = n
   let lastHash = null;
   let dashboardMessage = message;
   let failures = 0;
+  let ticking = false;
 
   const stop = () => {
     clearInterval(interval);
@@ -285,6 +286,12 @@ function startPolling(client, { guildId, channelId, messageId, date, message = n
   };
 
   const interval = setInterval(async () => {
+    // A tick that outlives POLL_MS (image render, slow member lookups) must not
+    // race the next one; the newer tick would edit the same message out of
+    // order and its result would depend on which finished last.
+    if (ticking) return;
+    ticking = true;
+
     try {
       await tick();
       failures = 0;
@@ -317,6 +324,8 @@ function startPolling(client, { guildId, channelId, messageId, date, message = n
         );
         stop();
       }
+    } finally {
+      ticking = false;
     }
   }, POLL_MS);
 

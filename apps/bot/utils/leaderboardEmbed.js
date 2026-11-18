@@ -5,6 +5,12 @@ const MAX_ROWS = 20;
 // Each member lookup is a REST round trip; a small parallel window keeps a
 // large guild quick without hammering the route.
 const MEMBER_FETCH_CONCURRENCY = 10;
+// Names and avatars change rarely, so remember them for a while; a dashboard or
+// a leaderboard re-render then only looks up players it has not seen.
+const IDENTITY_CACHE_TTL_MS = 10 * 60 * 1000;
+const IDENTITY_CACHE_MAX = 5_000;
+/** @type {Map<string, {identity: {username: string, avatarUrl: string|null}, expiresAt: number}>} */
+const identityCache = new Map();
 
 const TITLES = {
   daily: '📊 Daily Leaderboard',
@@ -75,40 +81,82 @@ async function fetchMemberMap(guild, userIds) {
 }
 
 /**
+ * @param {string} userId
+ * @returns {{username: string, avatarUrl: string|null}|null}
+ */
+function cachedIdentity(userId) {
+  const entry = identityCache.get(userId);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    identityCache.delete(userId);
+    return null;
+  }
+  return entry.identity;
+}
+
+/**
+ * Only real Discord accounts are cached: the id-prefix fallback must stay a
+ * per-call guess, so an id Discord failed to return gets retried next time.
+ * @param {string} userId
+ * @param {{username: string, avatarUrl: string|null}} identity
+ */
+function rememberIdentity(userId, identity) {
+  identityCache.delete(userId);
+  identityCache.set(userId, { identity, expiresAt: Date.now() + IDENTITY_CACHE_TTL_MS });
+  if (identityCache.size > IDENTITY_CACHE_MAX) {
+    identityCache.delete(identityCache.keys().next().value);
+  }
+}
+
+/**
  * Name and avatar for every id, ready to draw. Guild member data is preferred;
  * a departed member still has a Discord account, so the account itself is used
  * instead of a default avatar or an id prefix. The id prefix only remains for
- * an id Discord knows nothing about.
+ * an id Discord knows nothing about. Recently resolved players come from the
+ * in-process cache instead of another round trip.
  * @param {import('discord.js').Guild} guild
  * @param {string[]} userIds
  * @returns {Promise<Map<string, {username: string, avatarUrl: string|null}>>}
  */
 export async function resolvePlayerIdentities(guild, userIds) {
-  const ids = [...new Set(userIds.filter(Boolean))];
-  const members = await fetchMemberMap(guild, ids);
   const identities = new Map();
+  const pending = [];
+
+  for (const id of new Set(userIds.filter(Boolean))) {
+    const cached = cachedIdentity(id);
+    if (cached) identities.set(id, cached);
+    else pending.push(id);
+  }
+
+  if (pending.length === 0) return identities;
+
+  const members = await fetchMemberMap(guild, pending);
   const missing = [];
 
-  for (const id of ids) {
+  for (const id of pending) {
     const member = members.get(id);
     if (!member) {
       missing.push(id);
       continue;
     }
-    identities.set(id, {
+    const identity = {
       username: member.user.username,
       avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 128 }),
-    });
+    };
+    identities.set(id, identity);
+    rememberIdentity(id, identity);
   }
 
   // A departed member still has a Discord account: prefer its name and avatar
   // over the id prefix.
   await forEachLimited(missing, MEMBER_FETCH_CONCURRENCY, async (id) => {
     const user = await guild.client.users.fetch(id).catch(() => null);
-    identities.set(id, {
+    const identity = {
       username: user?.username || id.slice(0, 8),
       avatarUrl: user ? user.displayAvatarURL({ extension: 'png', size: 128 }) : null,
-    });
+    };
+    identities.set(id, identity);
+    if (user) rememberIdentity(id, identity);
   });
 
   return identities;
