@@ -1,6 +1,27 @@
 services:
+  # Build the current working tree instead of running the published :latest
+  # image, so local changes are what gets tested.
+  web:
+    build: .
+    # A dev-only tag: local builds must never overwrite the production
+    # ghcr.io/...:latest image on this machine.
+    image: lirdle-dev:local
+    environment:
+      TUNNEL_TOKEN: ''
+  bot:
+    build: .
+    image: lirdle-dev:local
+    environment:
+      TUNNEL_TOKEN: ''
+
   tunnel:
-    # Override: use a quick tunnel (trycloudflare.com) instead of a remotely-managed tunnel
-    # This gives a public HTTPS URL without needing a Cloudflare domain.
+    # Blank the production tunnel token inherited from .env: the dev stack must
+    # never connect a second connector to the production tunnel (Cloudflare
+    # would load-balance production traffic onto this machine).
+    environment:
+      TUNNEL_TOKEN: ''
+    # Use a throwaway quick tunnel (trycloudflare.com) instead of the
+    # remotely-managed tunnel. This gives a public HTTPS URL without needing a
+    # Cloudflare domain or any credentials.
     # Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
     command: tunnel --url http://web:3000

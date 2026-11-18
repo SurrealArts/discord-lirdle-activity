@@ -6,24 +6,21 @@ import * as perturb from './perturb.js';
 import { evalPossibleWords } from './solver.js';
 
 /**
- * Calculate the current date as an integer (YYYYMMDD) relative to the
- * Lirdle epoch (2023-02-18). The day resets at 04:00 UTC.
+ * Calculate the current game day as an integer relative to the Lirdle epoch
+ * (2023-02-18). The day rolls over at 00:00 UTC, matching the UTC calendar
+ * date used to store sessions, cron schedules, and the client countdown.
+ *
+ * Previously this used a local-time 04:00 boundary, so the client and server
+ * could disagree on the puzzle day for players in different timezones, and
+ * games played between 00:00 and 04:00 UTC were saved under the next day's
+ * date (overwriting the following day's result).
  * @returns {number} Date number like 20230218, 20230219, etc.
  */
 export function getDateNumber() {
-  const d = new Date();
-  const year = d.getUTCFullYear().toString();
-  let month = (d.getUTCMonth() + 1).toString();
-  let date = d.getUTCDate().toString();
-  if (month.length === 1) {
-    month = '0' + month;
-  }
-  if (date.length === 1) {
-    date = '0' + date;
-  }
-  const d2 = Date.parse(`${year}-${month}-${date}T04:00:00`);
-  const d1 = Date.parse('2023-02-18T00:00:00');
-  const numDaysSince = Math.floor((d2 - d1) / (1000.0 * 24 * 3600));
+  const now = new Date();
+  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const epochUtc = Date.UTC(2023, 1, 18);
+  const numDaysSince = Math.floor((todayUtc - epochUtc) / (24 * 3600 * 1000));
   return 20230218 + numDaysSince;
 }
 

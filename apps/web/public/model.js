@@ -346,7 +346,12 @@ Model.prototype = {
 
       const response = await fetch('/api/guess', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(window.DISCORD_ACCESS_TOKEN
+            ? { Authorization: `Bearer ${window.DISCORD_ACCESS_TOKEN}` }
+            : {}),
+        },
         body: JSON.stringify(payload),
       });
 

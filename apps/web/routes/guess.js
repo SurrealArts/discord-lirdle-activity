@@ -2,6 +2,7 @@ import express from 'express';
 import { clog } from '@lirdle/logger';
 import { getUniqueWordForUser, evaluateTrueScore, xmur3, mulberry32 } from '../utils/prng.js';
 import { lie, getDateNumber } from '../public/numbers.js';
+import { requireDiscordUser } from '../middleware/discordAuth.js';
 
 const router = express.Router();
 
@@ -29,10 +30,23 @@ const IV_LENGTH = 16;
  * POST /api/guess
  * Process a word guess and return game state
  */
-router.post('/api/guess', async (req, res) => {
+router.post('/api/guess', requireDiscordUser, async (req, res) => {
   try {
-    const { userId, guessString, lettersByPosition, changes, encryptedChanges, solverData } =
-      req.body;
+    const {
+      userId: claimedUserId,
+      guessString,
+      lettersByPosition,
+      changes,
+      encryptedChanges,
+      solverData,
+    } = req.body || {};
+
+    if (claimedUserId !== undefined && claimedUserId !== req.discordUser.id) {
+      return res.status(403).json({
+        error: 'userId does not match the authenticated Discord account',
+      });
+    }
+    const userId = req.discordUser.id;
 
     let user = await db.user.findUnique({ where: { id: userId } });
     if (!user) {
@@ -86,7 +100,7 @@ router.post('/api/guess', async (req, res) => {
     if (parsedChanges === null) {
       clog(
         console.error,
-        '[apps/web/routes/guess.js] Could not recover changes state for user ${userId} — returning error',
+        `[apps/web/routes/guess.js] Could not recover changes state for user ${userId} — returning error`,
       );
       return res.status(500).json({ error: 'Could not recover game state. Please reload.' });
     }

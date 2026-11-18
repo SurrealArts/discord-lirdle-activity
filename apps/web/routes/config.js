@@ -62,8 +62,11 @@ router.post('/api/guild-config', async (req, res) => {
     }
     const data = {};
     if (leaderboardChannelId !== undefined)
-      data.leaderboardChannelId = leaderboardChannelId || null;
-    if (monthlyStatsEnabled !== undefined) data.monthlyStatsEnabled = monthlyStatsEnabled;
+      data.leaderboardChannelId =
+        typeof leaderboardChannelId === 'string' && leaderboardChannelId
+          ? leaderboardChannelId
+          : null;
+    if (monthlyStatsEnabled !== undefined) data.monthlyStatsEnabled = monthlyStatsEnabled === true;
 
     const config = await db.guildConfig.upsert({
       where: { guildId },

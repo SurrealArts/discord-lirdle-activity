@@ -29,11 +29,12 @@
     <header>
       <h1>Lirdle</h1>
       <p class="subtitle">One lie per line</p>
+      <!-- Reachable at any time, not only after finishing the puzzle. -->
+      <button type="button" id="myStatsToggle">📊 My Stats</button>
     </header>
 
     <h2 id="result" class="collapsible hidden">
       <span id="result1"></span>
-      <button type="button" id="myStatsToggle">📊 My Stats</button>
     </h2>
     <h2 id="alldone" class="collapsible hidden"><span id="comeBackTime"></span></h2>
 
@@ -117,7 +118,7 @@
         </p>
         <hr />
         <label for="toggle-num-left">Showing # possibilities is off</label>
-        <input name="toggle-num-left" id="toggle-num-left" type="checkbox" checked="false" />
+        <input name="toggle-num-left" id="toggle-num-left" type="checkbox" />
         <hr />
         <button type="button" name="clear-markers" id="clear-markers">
           Clear the truth/lie markers

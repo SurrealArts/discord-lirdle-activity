@@ -1,5 +1,4 @@
 import {
-  InteractionResponseType,
   EmbedBuilder,
   AttachmentBuilder,
   ButtonBuilder,
@@ -8,6 +7,7 @@ import {
 } from 'discord.js';
 import { clog } from '@lirdle/logger';
 import { generateGridDashboard } from '../utils/imageGenerator.js';
+import { launchLirdleActivity } from '../utils/launchActivity.js';
 
 const activeDashboards = new Map();
 const dashboardData = new Map();
@@ -219,9 +219,11 @@ async function createDashboard(client, guildId, channelId) {
 
       if (userIds.length === 0) return;
 
+      // Match the leaderboard scope: only games played in this guild.
       const activeSessions = await db.session.findMany({
         where: {
           date: pollToday,
+          guildId,
           userId: { in: userIds },
         },
       });
@@ -283,15 +285,5 @@ async function createDashboard(client, guildId, channelId) {
 export { createDashboard, createPlayNowButton };
 
 export const run = async (client, interaction) => {
-  try {
-    await client.rest.post(`/interactions/${interaction.id}/${interaction.token}/callback`, {
-      body: { type: InteractionResponseType.LaunchActivity },
-    });
-    clog(
-      console.log,
-      `[apps/bot/interactions/lirdle.js] User ${interaction.user.id} launched lirdle activity`,
-    );
-  } catch (error) {
-    clog(console.error, '[apps/bot/interactions/lirdle.js] Error:', error);
-  }
+  await launchLirdleActivity(interaction, 'apps/bot/interactions/lirdle.js');
 };

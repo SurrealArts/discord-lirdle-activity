@@ -1,6 +1,6 @@
 {
   "name": "discord-lirdle-activity",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "",
@@ -13,6 +13,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "prettier-write": "prettier --write .",
     "lint": "prettier --check . && eslint .",
+    "version:bump": "node scripts/bump-version.js",
+    "version:show": "node scripts/bump-version.js --show",
     "cron:daily-lb": "pnpm --filter @lirdle/bot run cron:daily",
     "cron:monthly-lb": "pnpm --filter @lirdle/bot run cron:monthly"
   },

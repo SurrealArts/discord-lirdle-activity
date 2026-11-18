@@ -134,6 +134,56 @@ export async function generateLirdleImage(
 }
 
 /**
+ * Draw a player's avatar, or a drawn placeholder when the URL is missing or
+ * fails to load. Never depends on a second network request, so one broken
+ * avatar can no longer abort the whole leaderboard image.
+ */
+async function drawAvatar(ctx, player, centerX, y, size) {
+  const radius = size / 2;
+  let drewImage = false;
+
+  if (player.avatarUrl) {
+    try {
+      const avatar = await loadImage(player.avatarUrl);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(centerX, y + radius, radius, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(avatar, centerX - radius, y, size, size);
+      ctx.restore();
+      drewImage = true;
+    } catch {
+      // Fall through to the placeholder.
+    }
+  }
+
+  if (!drewImage) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(centerX, y + radius, radius, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle = player.won ? '#2f6f2b' : '#4b5563';
+    ctx.fillRect(centerX - radius, y, size, size);
+    ctx.restore();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText((player.username || '?').charAt(0).toUpperCase(), centerX, y + radius);
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  ctx.beginPath();
+  ctx.arc(centerX, y + radius, radius, 0, Math.PI * 2);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = player.won ? COLORS.GREEN : '#555555';
+  ctx.stroke();
+}
+
+/**
  * Generates a dynamic, auto-scaling grid of players.
  * Used for BOTH Live Spectator and the Midnight Leaderboard.
  */
@@ -196,45 +246,7 @@ export async function generateGridDashboard(players, title) {
     const colCenter = T_WIDTH / 2;
 
     // Player Avatar
-    try {
-      const avatar = await loadImage(player.avatarUrl);
-      const aSize = 48;
-      const aY = 20;
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(colCenter, aY + aSize / 2, aSize / 2, 0, Math.PI * 2);
-      ctx.closePath();
-      ctx.clip();
-      ctx.drawImage(avatar, colCenter - aSize / 2, aY, aSize, aSize);
-      ctx.restore();
-
-      ctx.beginPath();
-      ctx.arc(colCenter, aY + aSize / 2, aSize / 2, 0, Math.PI * 2);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = player.won ? COLORS.GREEN : '#555555';
-      ctx.stroke();
-    } catch (e) {
-      console.error('Avatar error', e);
-
-      const avatar = await loadImage('https://cdn.discordapp.com/embed/avatars/0.png');
-      const aSize = 48;
-      const aY = 20;
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(colCenter, aY + aSize / 2, aSize / 2, 0, Math.PI * 2);
-      ctx.closePath();
-      ctx.clip();
-      ctx.drawImage(avatar, colCenter - aSize / 2, aY, aSize, aSize);
-      ctx.restore();
-
-      ctx.beginPath();
-      ctx.arc(colCenter, aY + aSize / 2, aSize / 2, 0, Math.PI * 2);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = player.won ? COLORS.GREEN : '#555555';
-      ctx.stroke();
-    }
+    await drawAvatar(ctx, player, colCenter, 20, 48);
 
     // Player Username
     ctx.fillStyle = '#ffffff';

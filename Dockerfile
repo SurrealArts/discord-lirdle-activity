@@ -34,6 +34,7 @@ RUN apt-get update && apt-get install -y --fix-missing \
 	libpango-1.0-0 \
 	libgif7 \
 	librsvg2-2 \
+	openssl \
 	&& rm -rf /var/lib/apt/lists/*
 
 RUN npm install -g pnpm@11.17.0

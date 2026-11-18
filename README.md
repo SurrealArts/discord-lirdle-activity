@@ -1,4 +1,4 @@
-![version](https://img.shields.io/badge/version-1.0.0-blue)
+![version](https://img.shields.io/badge/version-1.1.0-blue)
 
 # Lirdle: Discord Activity & Bot
 
@@ -25,7 +25,11 @@ Create a `.env` file from `.env.example` in the root directory:
 CLIENT_ID=your_client_id
 CLIENT_SECRET=your_client_secret
 TOKEN=your_bot_token
-VERSION=1.0.0
+VERSION=1.1.0
+
+# Shared secret for internal web -> bot calls (e.g. /api/activity-launch).
+# Generate with: openssl rand -hex 32
+INTERNAL_API_SECRET=your_internal_api_secret
 
 IS_DOCKER=true
 WEB_PORT=3000
@@ -86,7 +90,8 @@ If you are developing locally without Docker, follow these steps:
 
    ```env
    # [...]
-   VERSION=1.0.0
+   VERSION=1.1.0
+   INTERNAL_API_SECRET=your_internal_api_secret
 
    IS_DOCKER=false
    WEB_PORT=3000

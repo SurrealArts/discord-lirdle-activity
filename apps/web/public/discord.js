@@ -2,6 +2,22 @@ import { DiscordSDK } from './vendor/discord-sdk.js';
 
 let discordSdk;
 let discordUser = null;
+let discordAccessToken = null;
+
+/**
+ * Remember the OAuth access token and expose it so the game model can send
+ * authenticated requests to the API.
+ * @param {string|null} token
+ */
+function setAccessToken(token) {
+  discordAccessToken = token;
+  window.DISCORD_ACCESS_TOKEN = token;
+}
+
+/** Authorization header for backend API calls that require the token. */
+function authHeaders() {
+  return discordAccessToken ? { Authorization: `Bearer ${discordAccessToken}` } : {};
+}
 
 /**
  * Authenticate with Discord SDK, with retry logic and cached token support.
@@ -24,9 +40,11 @@ async function authenticateWithRetry(clientId, maxRetries = 3) {
   if (cachedToken) {
     try {
       const authResult = await discordSdk.commands.authenticate({ access_token: cachedToken });
+      setAccessToken(cachedToken);
       return authResult;
     } catch {
       console.warn('Cached token was expired or invalid. Fetching a fresh code.');
+      setAccessToken(null);
       try {
         localStorage.removeItem('discord_access_token');
       } catch {
@@ -62,6 +80,7 @@ async function authenticateWithRetry(clientId, maxRetries = 3) {
         // Browser blocked storage, ignore
       }
 
+      setAccessToken(data.access_token);
       return await discordSdk.commands.authenticate({ access_token: data.access_token });
     } catch (err) {
       console.warn(`Discord SDK Auth attempt ${i + 1} stumbled:`, err);
@@ -95,7 +114,7 @@ async function setupDiscord() {
       try {
         await fetch('/api/activity-launch', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
           body: JSON.stringify({
             guildId: discordSdk.guildId,
             channelId: discordSdk.channelId,
@@ -107,7 +126,9 @@ async function setupDiscord() {
     }
 
     const today = new Date().toISOString().split('T')[0];
-    const syncRes = await fetch(`/api/load-session?userId=${discordUser.id}&date=${today}`);
+    const syncRes = await fetch(`/api/load-session?userId=${discordUser.id}&date=${today}`, {
+      headers: authHeaders(),
+    });
 
     if (syncRes.ok) {
       const syncData = await syncRes.json();
@@ -175,7 +196,7 @@ window.saveLirdleSession = async function (targetWord, fullStateObject, statsObj
   try {
     await fetch('/api/save-session', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify(payload),
     });
   } catch (err) {
@@ -187,6 +208,7 @@ async function fetchUserStats(userId, sortBy = 'date', order = 'desc') {
   try {
     const res = await fetch(
       `/api/user/history?userId=${userId}&sortBy=${sortBy}&order=${order}&limit=50`,
+      { headers: authHeaders() },
     );
     if (!res.ok) return null;
     return await res.json();
@@ -257,6 +279,10 @@ async function refreshMyStats() {
   if (!window.DISCORD_USER_ID) return;
   const sortSelect = document.getElementById('myStatsSort');
   const sortBy = sortSelect ? sortSelect.value : 'date';
+  const body = document.getElementById('myStatsBody');
+  if (body && !body.querySelector('.stat-grid')) {
+    body.innerHTML = '<div class="my-stats-loading">Loading your stats...</div>';
+  }
   const data = await fetchUserStats(window.DISCORD_USER_ID, sortBy);
   renderStatsSummary(data);
   renderStatsHistory(data);
@@ -271,6 +297,11 @@ function setupMyStatsPanel() {
 
   if (!toggleBtn || !panel) return;
 
+  const closePanel = () => {
+    panel.classList.remove('show');
+    panel.classList.add('hidden');
+  };
+
   toggleBtn.addEventListener('click', async () => {
     const isHidden = panel.classList.contains('hidden');
     if (isHidden) {
@@ -278,25 +309,22 @@ function setupMyStatsPanel() {
       panel.classList.add('show');
       await refreshMyStats();
     } else {
-      panel.classList.remove('show');
-      panel.classList.add('hidden');
+      closePanel();
     }
   });
 
   if (closeBtn) {
-    closeBtn.addEventListener('click', () => {
-      panel.classList.remove('show');
-      panel.classList.add('hidden');
-    });
+    closeBtn.addEventListener('click', closePanel);
   }
 
-  const backdrop = document.getElementById('myStatsBackdrop');
-  if (backdrop) {
-    backdrop.addEventListener('click', () => {
-      panel.classList.remove('show');
-      panel.classList.add('hidden');
-    });
-  }
+  // The backdrop element has no size of its own, so clicks outside the panel
+  // land on the overlay itself.
+  panel.addEventListener('click', (e) => {
+    if (e.target === panel) closePanel();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && panel.classList.contains('show')) closePanel();
+  });
 
   if (sortSelect) {
     sortSelect.addEventListener('change', refreshMyStats);

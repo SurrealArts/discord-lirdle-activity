@@ -2,6 +2,8 @@ import '../../config.js';
 import { REST } from '@discordjs/rest';
 import { Routes } from 'discord-api-types/v9';
 import { readdirSync, readdir } from 'fs';
+import { createRequire } from 'module';
+import { timingSafeEqual } from 'crypto';
 import { ActivityType, Client, GatewayIntentBits } from 'discord.js';
 import express from 'express';
 
@@ -12,6 +14,9 @@ const app = express();
 const PORT = process.env.BOT_PORT || 3001;
 const CLIENT_ID = process.env.CLIENT_ID;
 const TOKEN = process.env.TOKEN;
+const INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET;
+const require = createRequire(import.meta.url);
+const { version: BOT_VERSION } = require('./package.json');
 
 app.use(express.static('public'));
 app.use(express.json());
@@ -21,6 +26,21 @@ export { app };
 app.listen(PORT, () => {
   clog(console.log, `[apps/bot/index.js] Lirdle bot listening on port ${PORT}`);
 });
+
+/**
+ * The bot port is published, so the internal launch endpoint must not trust
+ * bare requests: only the web app (which holds the same secret) may call it.
+ * @param {import('express').Request} req
+ */
+function hasValidInternalToken(req) {
+  const provided = Buffer.from(req.get('x-internal-token') || '');
+  const expected = Buffer.from(INTERNAL_API_SECRET || '');
+  return (
+    expected.length > 0 &&
+    provided.length === expected.length &&
+    timingSafeEqual(provided, expected)
+  );
+}
 
 const cmds = [];
 
@@ -32,11 +52,15 @@ const client = new Client({
 
 client.once('clientReady', async () => {
   clog(console.log, `[apps/bot/index.js] Logged in as ${client.user.tag}!`);
+  clog(console.log, `[apps/bot/index.js] Running v${BOT_VERSION}`);
 
   const lirdle = await import('./interactions/lirdle.js');
   createDashboardFn = lirdle.createDashboard;
 
   app.post('/api/activity-launch', async (req, res) => {
+    if (!hasValidInternalToken(req)) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
     try {
       const { guildId, channelId } = req.body;
       if (!guildId || !channelId) {
