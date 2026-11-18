@@ -39,6 +39,13 @@ model GuildConfig {
   leaderboardChannelId String?
   monthlyStatsEnabled  Boolean  @default(false)
   leaderboardPing      Boolean  @default(false)
+
+  // Live dashboard identity, so a launch edits the existing message instead of
+  // posting another one. The lease lets exactly one bot instance poll/post it.
+  activeMessageId     String?
+  dashboardDate       String?
+  dashboardLeaseOwner String?
+  dashboardLeaseUntil DateTime?
 }
 
 model Session {
