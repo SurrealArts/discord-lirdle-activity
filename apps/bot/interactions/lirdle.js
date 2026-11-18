@@ -27,6 +27,10 @@ const MIN_DASHBOARD_AGE_MS = 6 * 60 * 60 * 1000;
 const MAX_POLL_FAILURES = 5;
 const UNKNOWN_MESSAGE = 10008;
 const UNKNOWN_CHANNEL = 10003;
+const SNOWFLAKE_PATTERN = /^\d{17,20}$/;
+// A restart leaves the previous process's lease behind for up to LEASE_MS.
+// Resume tries again once it lapses instead of waiting for the next launch.
+const RESUME_RETRIES = 1;
 
 const getTodayDate = () => new Date().toISOString().split('T')[0];
 
@@ -150,6 +154,29 @@ async function retireDashboard(client, channelId, messageId, kind) {
 }
 
 /**
+ * The live embed always shows the rendered board, so a dashboard never sits
+ * on a text placeholder while it waits for players.
+ * @param {string} date
+ */
+function buildLiveEmbed(date) {
+  return new EmbedBuilder()
+    .setColor('#ef4444')
+    .setTitle(`🔴 ${formatDateTitle(date)}`)
+    .setImage('attachment://lirdle-live.png')
+    .setFooter({ text: '🔴 LIVE • Updates automatically' });
+}
+
+/**
+ * Render the live dashboard image; with no players this is an empty board.
+ * @param {Array} players
+ * @param {string} date
+ */
+async function renderLiveBoard(players, date) {
+  const imageBuffer = await generateGridDashboard(players, formatDateTitle(date));
+  return new AttachmentBuilder(imageBuffer, { name: 'lirdle-live.png' });
+}
+
+/**
  * Poll a single dashboard message and edit it in place. The lease is renewed
  * every tick; losing it (another instance took over, or the dashboard was
  * replaced) stops this poller.
@@ -161,7 +188,9 @@ function startPolling(client, { guildId, channelId, messageId, date, message = n
   const existing = activeDashboards.get(channelId);
   if (existing) clearInterval(existing);
 
-  let lastHash = '';
+  // Not '' — the first tick must render even when nobody has played yet, so an
+  // empty board replaces whatever the message was showing before a restart.
+  let lastHash = null;
   let dashboardMessage = message;
   let failures = 0;
 
@@ -200,16 +229,18 @@ function startPolling(client, { guildId, channelId, messageId, date, message = n
       })
     ).map((r) => r.userId);
 
-    if (userIds.length === 0) return;
-
-    // Match the leaderboard scope: only games played in this guild.
-    const activeSessions = await db.session.findMany({
-      where: {
-        date: pollToday,
-        guildId,
-        userId: { in: userIds },
-      },
-    });
+    // Match the leaderboard scope: only games played in this guild. An empty
+    // list is normal (nobody has played yet) and still renders a board.
+    const activeSessions =
+      userIds.length === 0
+        ? []
+        : await db.session.findMany({
+            where: {
+              date: pollToday,
+              guildId,
+              userId: { in: userIds },
+            },
+          });
 
     const currentHash = activeSessions.map((s) => s.updatedAt.getTime()).join('-');
 
@@ -244,21 +275,15 @@ function startPolling(client, { guildId, channelId, messageId, date, message = n
       };
     });
 
-    const imageBuffer = await generateGridDashboard(activePlayers, formatDateTitle(date));
-    const attachment = new AttachmentBuilder(imageBuffer, { name: 'lirdle-live.png' });
+    const attachment = await renderLiveBoard(activePlayers, date);
 
     if (!dashboardMessage) {
       const channel = await client.channels.fetch(channelId);
       dashboardMessage = await channel.messages.fetch(messageId, { force: true });
     }
 
-    const liveEmbed = new EmbedBuilder()
-      .setColor('#ef4444')
-      .setImage('attachment://lirdle-live.png')
-      .setFooter({ text: '🔴 LIVE • Updates automatically' });
-
     await dashboardMessage.edit({
-      embeds: [liveEmbed],
+      embeds: [buildLiveEmbed(date)],
       files: [attachment],
       attachments: [],
     });
@@ -304,14 +329,32 @@ function startPolling(client, { guildId, channelId, messageId, date, message = n
 }
 
 /**
+ * Find a channel the dashboard can live in. The launch channel is preferred,
+ * but Activities can also start without one (app launcher) or from a voice
+ * channel, in which case the guild's configured channels are used.
+ * @param {import('discord.js').Guild} guild
+ * @param {string|null} requestedChannelId
+ * @param {{ activeChannelId?: string|null, leaderboardChannelId?: string|null } | null} config
+ */
+async function resolveDashboardChannel(guild, requestedChannelId, config) {
+  const candidates = [requestedChannelId, config?.activeChannelId, config?.leaderboardChannelId];
+  for (const channelId of candidates) {
+    if (typeof channelId !== 'string' || !SNOWFLAKE_PATTERN.test(channelId)) continue;
+    const channel = await guild.channels.fetch(channelId).catch(() => null);
+    if (channel?.isTextBased()) return channel;
+  }
+  return null;
+}
+
+/**
  * Ensure the guild's live dashboard exists: edit the stored message when it is
  * still current, otherwise replace it. Concurrent launches across instances are
  * serialised by the dashboard lease.
  * @param {import('discord.js').Client} client
  * @param {string} guildId
- * @param {string} channelId
+ * @param {string|null} [requestedChannelId] - the launching Activity channel, if any
  */
-async function createDashboard(client, guildId, channelId) {
+async function createDashboard(client, guildId, requestedChannelId = null) {
   const { db } = await import('@lirdle/db');
 
   const guild = await client.guilds.fetch(guildId).catch(() => null);
@@ -320,16 +363,18 @@ async function createDashboard(client, guildId, channelId) {
     return;
   }
 
-  const channel = await guild.channels.fetch(channelId).catch(() => null);
-  if (!channel?.isTextBased()) {
-    // Activities can be launched from a voice channel; there is nothing to post
-    // in, and saying so beats a silent no-op.
+  const configBefore = await db.guildConfig.findUnique({ where: { guildId } });
+  const channel = await resolveDashboardChannel(guild, requestedChannelId, configBefore);
+  if (!channel) {
+    // Nothing to post in and nothing configured: a dashboard would be noise in
+    // an arbitrary channel, so leave a log line instead.
     clog(
       console.warn,
-      `[apps/bot/interactions/lirdle.js] Channel ${channelId} cannot hold the dashboard (not text-based)`,
+      `[apps/bot/interactions/lirdle.js] No dashboard channel for guild ${guildId}: launch had ${requestedChannelId ?? 'none'}, configured ${configBefore?.activeChannelId || configBefore?.leaderboardChannelId || 'none'}`,
     );
     return;
   }
+  const channelId = channel.id;
 
   const today = getTodayDate();
 
@@ -340,7 +385,7 @@ async function createDashboard(client, guildId, channelId) {
     create: { guildId, activeChannelId: channelId },
   });
 
-  const config = await db.guildConfig.findUnique({ where: { guildId } });
+  const config = configBefore ?? (await db.guildConfig.findUnique({ where: { guildId } }));
   const storedMessageId = config?.activeMessageId ?? null;
 
   // Reuse today's dashboard only when it is in this channel, still exists and
@@ -386,14 +431,14 @@ async function createDashboard(client, guildId, channelId) {
     );
   }
 
-  const embed = new EmbedBuilder()
-    .setColor('#ef4444')
-    .setTitle(`🔴 ${formatDateTitle(today)}`)
-    .setDescription('Loading live data...')
-    .setFooter({ text: 'LIVE • Updates automatically' });
-
+  // Post the board right away (empty when nobody has played yet) instead of a
+  // "Loading live data..." placeholder that only clears once a session exists.
   const row = new ActionRowBuilder().addComponents(createPlayNowButton());
-  const dashboardMessage = await channel.send({ embeds: [embed], components: [row] });
+  const dashboardMessage = await channel.send({
+    embeds: [buildLiveEmbed(today)],
+    files: [await renderLiveBoard([], today)],
+    components: [row],
+  });
 
   await db.guildConfig.update({
     where: { guildId },
@@ -415,7 +460,109 @@ async function createDashboard(client, guildId, channelId) {
   });
 }
 
-export { createDashboard, createPlayNowButton };
+/**
+ * Re-attach the poller to a dashboard stored by an earlier process. Without
+ * this a bot restart freezes today's dashboard until someone launches again.
+ * @param {import('discord.js').Client} client
+ * @param {{ guildId: string, activeChannelId: string, activeMessageId: string,
+ *   dashboardDate: string, dashboardLeaseUntil: Date|null }} config
+ * @param {string} today
+ * @param {number} [attempt]
+ */
+async function resumeDashboard(client, config, today, attempt = 0) {
+  const { db } = await import('@lirdle/db');
+  const { guildId, activeChannelId, activeMessageId } = config;
+
+  const guild = await client.guilds.fetch(guildId).catch(() => null);
+  if (!guild) return;
+
+  const channel = await guild.channels.fetch(activeChannelId).catch(() => null);
+  if (!channel?.isTextBased()) {
+    clog(
+      console.warn,
+      `[apps/bot/interactions/lirdle.js] Cannot resume dashboard ${activeMessageId} in guild ${guildId} (channel ${activeChannelId} is gone or not text-based)`,
+    );
+    return;
+  }
+
+  // Already polling in this process (resume ran twice, or a launch beat us).
+  if (activeDashboards.has(activeChannelId)) return;
+
+  if (!(await claimDashboardLease(guildId))) {
+    if (attempt < RESUME_RETRIES) {
+      // The lease is probably this bot's previous process and lapses shortly;
+      // retry once after it does. A live second instance keeps renewing, so
+      // the retry loses and polling stays with exactly one instance.
+      const expiresAt = config.dashboardLeaseUntil ? config.dashboardLeaseUntil.getTime() : 0;
+      const delay = Math.min(LEASE_MS, Math.max(0, expiresAt - Date.now())) + 2_000;
+      setTimeout(() => {
+        resumeDashboard(client, config, today, attempt + 1).catch(() => {});
+      }, delay).unref?.();
+    }
+    return;
+  }
+
+  const message = await channel.messages.fetch(activeMessageId, { force: true }).catch(() => null);
+  if (!message) {
+    // Deleted while the bot was down: forget it so the next launch reposts.
+    clog(
+      console.warn,
+      `[apps/bot/interactions/lirdle.js] Stored dashboard ${activeMessageId} is gone; clearing it`,
+    );
+    await clearDashboardRecord(guildId, activeMessageId).catch(() => {});
+    return;
+  }
+
+  // A launch may have replaced it while we were claiming the lease.
+  const fresh = await db.guildConfig.findUnique({ where: { guildId } });
+  if (fresh?.activeMessageId !== activeMessageId || fresh?.dashboardDate !== today) return;
+
+  clog(
+    console.log,
+    `[apps/bot/interactions/lirdle.js] Resuming dashboard ${activeMessageId} in guild ${guildId}`,
+  );
+  startPolling(client, {
+    guildId,
+    channelId: activeChannelId,
+    messageId: activeMessageId,
+    date: today,
+    message,
+  });
+}
+
+/**
+ * Re-attach pollers to every dashboard stored for today, one bot instance at a
+ * time (the lease decides). Safe to call more than once.
+ * @param {import('discord.js').Client} client
+ */
+async function resumeDashboards(client) {
+  const { db } = await import('@lirdle/db');
+  const today = getTodayDate();
+
+  let configs;
+  try {
+    configs = await db.guildConfig.findMany({
+      where: { dashboardDate: today, activeMessageId: { not: null } },
+    });
+  } catch (err) {
+    clog(console.error, '[apps/bot/interactions/lirdle.js] Could not load dashboards:', err);
+    return;
+  }
+
+  for (const config of configs) {
+    try {
+      await resumeDashboard(client, config, today);
+    } catch (err) {
+      clog(
+        console.error,
+        `[apps/bot/interactions/lirdle.js] Could not resume dashboard for guild ${config.guildId}:`,
+        err,
+      );
+    }
+  }
+}
+
+export { createDashboard, createPlayNowButton, resumeDashboards };
 
 export const run = async (client, interaction) => {
   await launchLirdleActivity(interaction, 'apps/bot/interactions/lirdle.js');

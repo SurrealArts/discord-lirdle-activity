@@ -57,19 +57,27 @@ client.once('clientReady', async () => {
   const lirdle = await import('./interactions/lirdle.js');
   createDashboardFn = lirdle.createDashboard;
 
+  // A restart must not freeze today's dashboards: re-attach their pollers.
+  // The dashboard lease keeps a second instance from polling them too.
+  lirdle
+    .resumeDashboards(client)
+    .catch((err) => clog(console.error, '[apps/bot/index.js] Could not resume dashboards:', err));
+
   app.post('/api/activity-launch', async (req, res) => {
     if (!hasValidInternalToken(req)) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
     try {
       const { guildId, channelId } = req.body;
-      if (!guildId || !channelId) {
-        return res.status(400).json({ error: 'Missing guildId or channelId' });
+      if (!guildId) {
+        return res.status(400).json({ error: 'Missing guildId' });
       }
       if (!createDashboardFn) {
         return res.status(500).json({ error: 'Dashboard not initialized' });
       }
-      await createDashboardFn(client, guildId, channelId);
+      // channelId is optional: launches from the app launcher omit it, and the
+      // dashboard then uses the guild's configured channel.
+      await createDashboardFn(client, guildId, channelId || null);
       res.json({ success: true });
     } catch (err) {
       clog(console.error, '[apps/bot/index.js] /api/activity-launch error:', err);

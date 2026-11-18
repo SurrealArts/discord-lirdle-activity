@@ -25,11 +25,13 @@ let lastDashboardRequestAt = 0;
 /**
  * Ask the bot to post (or refresh) this channel's live dashboard. The bot
  * reuses the existing message, so repeated calls are cheap; they are still
- * throttled because a save happens on every guess.
+ * throttled because a save happens on every guess. Launched outside a channel
+ * (app launcher) there is no channelId; the bot then uses the guild's
+ * configured dashboard channel.
  * @param {boolean} [force] - skip the throttle (first request of a session)
  */
 function requestDashboard(force = false) {
-  if (!discordSdk || !discordSdk.guildId || !discordSdk.channelId) return;
+  if (!discordSdk || !discordSdk.guildId) return;
 
   const now = Date.now();
   if (!force && now - lastDashboardRequestAt < DASHBOARD_REQUEST_INTERVAL_MS) return;
@@ -40,7 +42,7 @@ function requestDashboard(force = false) {
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({
       guildId: discordSdk.guildId,
-      channelId: discordSdk.channelId,
+      channelId: discordSdk.channelId || null,
     }),
   })
     .then((res) => {

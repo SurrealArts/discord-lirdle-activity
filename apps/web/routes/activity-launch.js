@@ -26,9 +26,17 @@ router.post('/api/activity-launch', requireDiscordUser, async (req, res) => {
   if (typeof guildId !== 'string' || !SNOWFLAKE_PATTERN.test(guildId)) {
     return res.status(400).json({ error: 'Missing or invalid guildId' });
   }
-  if (typeof channelId !== 'string' || !SNOWFLAKE_PATTERN.test(channelId)) {
-    return res.status(400).json({ error: 'Missing or invalid channelId' });
+  // Activities can launch outside a channel (app launcher), where the SDK
+  // reports no channelId; the bot then falls back to the guild's configured
+  // channel. A channelId that is present must still be a real snowflake.
+  if (
+    channelId !== undefined &&
+    channelId !== null &&
+    (typeof channelId !== 'string' || !SNOWFLAKE_PATTERN.test(channelId))
+  ) {
+    return res.status(400).json({ error: 'Invalid channelId' });
   }
+  const requestedChannelId = typeof channelId === 'string' ? channelId : null;
 
   const membership = await checkGuildMembership(req.discordToken, guildId);
   if (membership === false) {
@@ -47,7 +55,7 @@ router.post('/api/activity-launch', requireDiscordUser, async (req, res) => {
         'x-internal-token': INTERNAL_API_SECRET,
       },
       // Forward only what the bot needs, never the caller's body verbatim.
-      body: JSON.stringify({ guildId, channelId }),
+      body: JSON.stringify({ guildId, channelId: requestedChannelId }),
     });
     const data = await response.json();
     res.status(response.status).json(data);
