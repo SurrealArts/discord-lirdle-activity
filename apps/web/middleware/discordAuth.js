@@ -112,6 +112,22 @@ export async function requireDiscordUser(req, res, next) {
 }
 
 /**
+ * Reject a request that names a different account than the authenticated one.
+ * The authoritative id always comes from the OAuth token.
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @param {unknown} claimedUserId
+ * @returns {boolean} true when the request was rejected (response already sent)
+ */
+export function rejectForeignUserId(req, res, claimedUserId) {
+  if (claimedUserId === undefined || claimedUserId === req.discordUser.id) {
+    return false;
+  }
+  res.status(403).json({ error: 'userId does not match the authenticated Discord account' });
+  return true;
+}
+
+/**
  * Check whether the token's account is a member of a guild.
  * @param {string} token
  * @param {string} guildId

@@ -2,7 +2,7 @@ import express from 'express';
 import { clog } from '@lirdle/logger';
 import { getUniqueWordForUser, evaluateTrueScore, xmur3, mulberry32 } from '../utils/prng.js';
 import { lie, getDateNumber } from '../public/numbers.js';
-import { requireDiscordUser } from '../middleware/discordAuth.js';
+import { requireDiscordUser, rejectForeignUserId } from '../middleware/discordAuth.js';
 
 const router = express.Router();
 
@@ -41,11 +41,7 @@ router.post('/api/guess', requireDiscordUser, async (req, res) => {
       solverData,
     } = req.body || {};
 
-    if (claimedUserId !== undefined && claimedUserId !== req.discordUser.id) {
-      return res.status(403).json({
-        error: 'userId does not match the authenticated Discord account',
-      });
-    }
+    if (rejectForeignUserId(req, res, claimedUserId)) return;
     const userId = req.discordUser.id;
 
     let user = await db.user.findUnique({ where: { id: userId } });

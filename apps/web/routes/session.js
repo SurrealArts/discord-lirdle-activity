@@ -1,7 +1,11 @@
 import express from 'express';
 import { clog } from '@lirdle/logger';
 import { computeStreaks } from '@lirdle/db/leaderboard.js';
-import { requireDiscordUser, checkGuildMembership } from '../middleware/discordAuth.js';
+import {
+  requireDiscordUser,
+  checkGuildMembership,
+  rejectForeignUserId,
+} from '../middleware/discordAuth.js';
 
 const router = express.Router();
 
@@ -22,16 +26,6 @@ router.setDependencies = function (deps) {
 };
 
 /**
- * Reject requests that name a different user than the authenticated account.
- * The authoritative id always comes from the OAuth token.
- * @param {import('express').Request} req
- * @param {unknown} claimedUserId
- */
-function claimedUserMismatch(req, claimedUserId) {
-  return claimedUserId !== undefined && claimedUserId !== req.discordUser.id;
-}
-
-/**
  * POST /api/save-session
  * Save user's game session
  */
@@ -39,11 +33,7 @@ router.post('/api/save-session', requireDiscordUser, async (req, res) => {
   try {
     const { userId: claimedUserId, date, guesses, won, guildId, channelId } = req.body || {};
 
-    if (claimedUserMismatch(req, claimedUserId)) {
-      return res.status(403).json({
-        error: 'userId does not match the authenticated Discord account',
-      });
-    }
+    if (rejectForeignUserId(req, res, claimedUserId)) return;
     const userId = req.discordUser.id;
 
     if (typeof date !== 'string' || !date || !guesses) {
@@ -195,11 +185,7 @@ router.get('/api/load-session', requireDiscordUser, async (req, res) => {
   try {
     const { userId: claimedUserId, date } = req.query;
 
-    if (claimedUserMismatch(req, claimedUserId)) {
-      return res.status(403).json({
-        error: 'userId does not match the authenticated Discord account',
-      });
-    }
+    if (rejectForeignUserId(req, res, claimedUserId)) return;
     const userId = req.discordUser.id;
 
     if (typeof date !== 'string' || !date) {
