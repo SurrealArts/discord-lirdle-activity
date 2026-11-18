@@ -8,6 +8,7 @@ import {
 } from 'discord.js';
 import { clog } from '@lirdle/logger';
 import { generateGridDashboard } from '../utils/imageGenerator.js';
+import { resolvePlayerIdentities } from '../utils/leaderboardEmbed.js';
 import { launchLirdleActivity } from '../utils/launchActivity.js';
 
 // Process-local only: interval handles. The dashboard identity itself lives in
@@ -250,23 +251,17 @@ function startPolling(client, { guildId, channelId, messageId, date, message = n
     lastHash = currentHash;
 
     const guild = await client.guilds.fetch(guildId);
-    const activeIds = activeSessions.map((s) => s.userId);
-    const memberLookup = new Map();
-    try {
-      const fetched = await guild.members.fetch({ user: activeIds });
-      for (const [id, member] of fetched) {
-        memberLookup.set(id, member);
-      }
-    } catch {
-      /* fallback: no member data */
-    }
+    const identities = await resolvePlayerIdentities(
+      guild,
+      activeSessions.map((session) => session.userId),
+    );
 
     const activePlayers = activeSessions.map((session) => {
-      const member = memberLookup.get(session.userId);
+      const identity = identities.get(session.userId);
       const state = JSON.parse(session.guesses || '{}');
       return {
-        username: member ? member.user.username : 'Unknown',
-        avatarUrl: member ? member.user.displayAvatarURL({ extension: 'png', size: 128 }) : null,
+        username: identity?.username || 'Unknown',
+        avatarUrl: identity?.avatarUrl ?? null,
         guessWords: Array.isArray(state.guessWords) ? state.guessWords : [],
         perceivedScores: Array.isArray(state.scores) ? state.scores : [],
         changes: Array.isArray(state.changes) ? state.changes : [],

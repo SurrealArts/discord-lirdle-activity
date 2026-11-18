@@ -1,10 +1,9 @@
-import { EmbedBuilder, GatewayIntentBits } from 'discord.js';
+import { EmbedBuilder } from 'discord.js';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 const MAX_ROWS = 20;
-const MEMBER_FETCH_CHUNK = 100;
-// Per-id lookups are REST round trips; a small parallel window keeps a large
-// guild from spending minutes on them without hammering the route.
+// Each member lookup is a REST round trip; a small parallel window keeps a
+// large guild quick without hammering the route.
 const MEMBER_FETCH_CONCURRENCY = 10;
 
 const TITLES = {
@@ -45,51 +44,22 @@ export function leaderboardTitle(period, dateLabel) {
 }
 
 /**
- * Resolve members one id at a time over REST. A bulk user-id fetch is a single
- * gateway request that fails as a whole for one departed member (or when the
- * Guild Members intent is unavailable), which used to wipe out every name and
- * avatar in the batch; per id, one missing member only costs its own lookup.
- * @param {import('discord.js').Guild} guild
- * @param {string[]} ids
- * @param {Map<string, import('discord.js').GuildMember>} map
+ * Run a task for every item with at most `limit` in flight.
+ * @param {Array} items
+ * @param {number} limit
+ * @param {(item: any) => Promise<void>} task
  */
-async function fetchMembersIndividually(guild, ids, map) {
-  for (let i = 0; i < ids.length; i += MEMBER_FETCH_CONCURRENCY) {
-    const members = await Promise.all(
-      ids
-        .slice(i, i + MEMBER_FETCH_CONCURRENCY)
-        .map((id) => guild.members.fetch(id).catch(() => null)),
-    );
-    for (const member of members) {
-      if (member) map.set(member.id, member);
-    }
+async function forEachLimited(items, limit, task) {
+  for (let i = 0; i < items.length; i += limit) {
+    await Promise.all(items.slice(i, i + limit).map(task));
   }
 }
 
 /**
- * @param {import('discord.js').Guild} guild
- * @param {string[]} ids - at most MEMBER_FETCH_CHUNK ids
- * @param {Map<string, import('discord.js').GuildMember>} map
- */
-async function fetchMemberChunk(guild, ids, map) {
-  // The bulk form needs the privileged Guild Members intent; without it the
-  // request stalls and then times out, so go straight to per-id lookups.
-  const hasMembersIntent = guild.client?.options?.intents?.has?.(GatewayIntentBits.GuildMembers);
-  if (hasMembersIntent) {
-    try {
-      const members = await guild.members.fetch({ user: ids });
-      for (const [id, member] of members) map.set(id, member);
-      return;
-    } catch {
-      // Fall through to per-id lookups for this chunk.
-    }
-  }
-  await fetchMembersIndividually(guild, ids, map);
-}
-
-/**
- * Resolve guild members in batches. Discord caps a user-id member fetch at
- * 100 ids, so a large guild used to fail the whole lookup.
+ * Resolve guild members one id at a time. The bulk user-id fetch is a single
+ * gateway request that fails as a whole for one departed member (or without the
+ * Guild Members intent), which used to wipe out every name and avatar at once;
+ * per id, a missing member only costs its own lookup.
  * @param {import('discord.js').Guild} guild
  * @param {string[]} userIds
  * @returns {Promise<Map<string, import('discord.js').GuildMember>>}
@@ -97,9 +67,10 @@ async function fetchMemberChunk(guild, ids, map) {
 async function fetchMemberMap(guild, userIds) {
   const map = new Map();
   const ids = [...new Set(userIds.filter(Boolean))];
-  for (let i = 0; i < ids.length; i += MEMBER_FETCH_CHUNK) {
-    await fetchMemberChunk(guild, ids.slice(i, i + MEMBER_FETCH_CHUNK), map);
-  }
+  await forEachLimited(ids, MEMBER_FETCH_CONCURRENCY, async (id) => {
+    const member = await guild.members.fetch(id).catch(() => null);
+    if (member) map.set(id, member);
+  });
   return map;
 }
 
@@ -116,25 +87,29 @@ export async function resolvePlayerIdentities(guild, userIds) {
   const ids = [...new Set(userIds.filter(Boolean))];
   const members = await fetchMemberMap(guild, ids);
   const identities = new Map();
+  const missing = [];
 
-  await Promise.all(
-    ids.map(async (id) => {
-      const member = members.get(id);
-      if (member) {
-        identities.set(id, {
-          username: member.user.username,
-          avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 128 }),
-        });
-        return;
-      }
+  for (const id of ids) {
+    const member = members.get(id);
+    if (!member) {
+      missing.push(id);
+      continue;
+    }
+    identities.set(id, {
+      username: member.user.username,
+      avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 128 }),
+    });
+  }
 
-      const user = await guild.client.users.fetch(id).catch(() => null);
-      identities.set(id, {
-        username: user?.username || id.slice(0, 8),
-        avatarUrl: user ? user.displayAvatarURL({ extension: 'png', size: 128 }) : null,
-      });
-    }),
-  );
+  // A departed member still has a Discord account: prefer its name and avatar
+  // over the id prefix.
+  await forEachLimited(missing, MEMBER_FETCH_CONCURRENCY, async (id) => {
+    const user = await guild.client.users.fetch(id).catch(() => null);
+    identities.set(id, {
+      username: user?.username || id.slice(0, 8),
+      avatarUrl: user ? user.displayAvatarURL({ extension: 'png', size: 128 }) : null,
+    });
+  });
 
   return identities;
 }
