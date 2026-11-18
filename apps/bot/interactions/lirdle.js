@@ -363,14 +363,14 @@ async function createDashboard(client, guildId, requestedChannelId = null) {
     return;
   }
 
-  const configBefore = await db.guildConfig.findUnique({ where: { guildId } });
-  const channel = await resolveDashboardChannel(guild, requestedChannelId, configBefore);
+  const config = await db.guildConfig.findUnique({ where: { guildId } });
+  const channel = await resolveDashboardChannel(guild, requestedChannelId, config);
   if (!channel) {
     // Nothing to post in and nothing configured: a dashboard would be noise in
     // an arbitrary channel, so leave a log line instead.
     clog(
       console.warn,
-      `[apps/bot/interactions/lirdle.js] No dashboard channel for guild ${guildId}: launch had ${requestedChannelId ?? 'none'}, configured ${configBefore?.activeChannelId || configBefore?.leaderboardChannelId || 'none'}`,
+      `[apps/bot/interactions/lirdle.js] No dashboard channel for guild ${guildId}: launch had ${requestedChannelId ?? 'none'}, configured ${config?.activeChannelId || config?.leaderboardChannelId || 'none'}`,
     );
     return;
   }
@@ -385,7 +385,6 @@ async function createDashboard(client, guildId, requestedChannelId = null) {
     create: { guildId, activeChannelId: channelId },
   });
 
-  const config = configBefore ?? (await db.guildConfig.findUnique({ where: { guildId } }));
   const storedMessageId = config?.activeMessageId ?? null;
 
   // Reuse today's dashboard only when it is in this channel, still exists and
@@ -461,8 +460,26 @@ async function createDashboard(client, guildId, requestedChannelId = null) {
 }
 
 /**
+/** Discord's "this no longer exists" errors: only then is a dashboard forgotten. */
+const isGoneError = (err) => err?.code === UNKNOWN_MESSAGE || err?.code === UNKNOWN_CHANNEL;
+
+/**
+ * Try a resume attempt again shortly. A stale lease lapses within LEASE_MS and
+ * a transient REST failure usually clears in seconds, so a restart still picks
+ * the dashboard up. Bounded, so a genuinely broken dashboard cannot loop.
+ */
+function retryResume(client, config, today, attempt, delayMs) {
+  if (attempt >= RESUME_RETRIES) return;
+  setTimeout(() => {
+    resumeDashboard(client, config, today, attempt + 1).catch(() => {});
+  }, delayMs).unref?.();
+}
+
+/**
  * Re-attach the poller to a dashboard stored by an earlier process. Without
  * this a bot restart freezes today's dashboard until someone launches again.
+ * The stored record is only dropped when Discord reports the channel or
+ * message gone; a failed fetch says nothing about the dashboard.
  * @param {import('discord.js').Client} client
  * @param {{ guildId: string, activeChannelId: string, activeMessageId: string,
  *   dashboardDate: string, dashboardLeaseUntil: Date|null }} config
@@ -473,14 +490,37 @@ async function resumeDashboard(client, config, today, attempt = 0) {
   const { db } = await import('@lirdle/db');
   const { guildId, activeChannelId, activeMessageId } = config;
 
+  // An unreachable guild (outage, or the bot was removed) says nothing about
+  // the dashboard, so leave its record alone.
   const guild = await client.guilds.fetch(guildId).catch(() => null);
   if (!guild) return;
 
-  const channel = await guild.channels.fetch(activeChannelId).catch(() => null);
+  let channel;
+  try {
+    channel = await guild.channels.fetch(activeChannelId);
+  } catch (err) {
+    if (isGoneError(err)) {
+      // The channel was deleted; its dashboard went with it.
+      clog(
+        console.warn,
+        `[apps/bot/interactions/lirdle.js] Channel ${activeChannelId} is gone; clearing dashboard ${activeMessageId}`,
+      );
+      await clearDashboardRecord(guildId, activeMessageId).catch(() => {});
+    } else {
+      clog(
+        console.warn,
+        `[apps/bot/interactions/lirdle.js] Could not fetch channel ${activeChannelId}; keeping dashboard ${activeMessageId}`,
+        err,
+      );
+      retryResume(client, config, today, attempt, POLL_MS);
+    }
+    return;
+  }
+
   if (!channel?.isTextBased()) {
     clog(
       console.warn,
-      `[apps/bot/interactions/lirdle.js] Cannot resume dashboard ${activeMessageId} in guild ${guildId} (channel ${activeChannelId} is gone or not text-based)`,
+      `[apps/bot/interactions/lirdle.js] Channel ${activeChannelId} cannot hold the dashboard (not text-based)`,
     );
     return;
   }
@@ -489,27 +529,39 @@ async function resumeDashboard(client, config, today, attempt = 0) {
   if (activeDashboards.has(activeChannelId)) return;
 
   if (!(await claimDashboardLease(guildId))) {
-    if (attempt < RESUME_RETRIES) {
-      // The lease is probably this bot's previous process and lapses shortly;
-      // retry once after it does. A live second instance keeps renewing, so
-      // the retry loses and polling stays with exactly one instance.
-      const expiresAt = config.dashboardLeaseUntil ? config.dashboardLeaseUntil.getTime() : 0;
-      const delay = Math.min(LEASE_MS, Math.max(0, expiresAt - Date.now())) + 2_000;
-      setTimeout(() => {
-        resumeDashboard(client, config, today, attempt + 1).catch(() => {});
-      }, delay).unref?.();
-    }
+    // The lease is probably this bot's previous process and lapses shortly.
+    // A live second instance keeps renewing, so the retry loses and polling
+    // stays with exactly one instance.
+    const expiresAt = config.dashboardLeaseUntil?.getTime() ?? 0;
+    retryResume(
+      client,
+      config,
+      today,
+      attempt,
+      Math.min(LEASE_MS, Math.max(0, expiresAt - Date.now())) + 2_000,
+    );
     return;
   }
 
-  const message = await channel.messages.fetch(activeMessageId, { force: true }).catch(() => null);
-  if (!message) {
-    // Deleted while the bot was down: forget it so the next launch reposts.
-    clog(
-      console.warn,
-      `[apps/bot/interactions/lirdle.js] Stored dashboard ${activeMessageId} is gone; clearing it`,
-    );
-    await clearDashboardRecord(guildId, activeMessageId).catch(() => {});
+  let message;
+  try {
+    message = await channel.messages.fetch(activeMessageId, { force: true });
+  } catch (err) {
+    if (isGoneError(err)) {
+      // Deleted while the bot was down: forget it so the next launch reposts.
+      clog(
+        console.warn,
+        `[apps/bot/interactions/lirdle.js] Stored dashboard ${activeMessageId} is gone; clearing it`,
+      );
+      await clearDashboardRecord(guildId, activeMessageId).catch(() => {});
+    } else {
+      clog(
+        console.warn,
+        `[apps/bot/interactions/lirdle.js] Could not fetch dashboard ${activeMessageId}; keeping it`,
+        err,
+      );
+      retryResume(client, config, today, attempt, POLL_MS);
+    }
     return;
   }
 

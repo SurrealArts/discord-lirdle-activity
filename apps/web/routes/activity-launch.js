@@ -29,14 +29,13 @@ router.post('/api/activity-launch', requireDiscordUser, async (req, res) => {
   // Activities can launch outside a channel (app launcher), where the SDK
   // reports no channelId; the bot then falls back to the guild's configured
   // channel. A channelId that is present must still be a real snowflake.
+  const requestedChannelId = channelId ?? null;
   if (
-    channelId !== undefined &&
-    channelId !== null &&
-    (typeof channelId !== 'string' || !SNOWFLAKE_PATTERN.test(channelId))
+    requestedChannelId !== null &&
+    (typeof requestedChannelId !== 'string' || !SNOWFLAKE_PATTERN.test(requestedChannelId))
   ) {
     return res.status(400).json({ error: 'Invalid channelId' });
   }
-  const requestedChannelId = typeof channelId === 'string' ? channelId : null;
 
   const membership = await checkGuildMembership(req.discordToken, guildId);
   if (membership === false) {
