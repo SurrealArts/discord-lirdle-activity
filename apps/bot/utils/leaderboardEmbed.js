@@ -1,8 +1,11 @@
-import { EmbedBuilder } from 'discord.js';
+import { EmbedBuilder, GatewayIntentBits } from 'discord.js';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 const MAX_ROWS = 20;
 const MEMBER_FETCH_CHUNK = 100;
+// Per-id lookups are REST round trips; a small parallel window keeps a large
+// guild from spending minutes on them without hammering the route.
+const MEMBER_FETCH_CONCURRENCY = 10;
 
 const TITLES = {
   daily: '📊 Daily Leaderboard',
@@ -42,24 +45,98 @@ export function leaderboardTitle(period, dateLabel) {
 }
 
 /**
+ * Resolve members one id at a time over REST. A bulk user-id fetch is a single
+ * gateway request that fails as a whole for one departed member (or when the
+ * Guild Members intent is unavailable), which used to wipe out every name and
+ * avatar in the batch; per id, one missing member only costs its own lookup.
+ * @param {import('discord.js').Guild} guild
+ * @param {string[]} ids
+ * @param {Map<string, import('discord.js').GuildMember>} map
+ */
+async function fetchMembersIndividually(guild, ids, map) {
+  for (let i = 0; i < ids.length; i += MEMBER_FETCH_CONCURRENCY) {
+    const members = await Promise.all(
+      ids
+        .slice(i, i + MEMBER_FETCH_CONCURRENCY)
+        .map((id) => guild.members.fetch(id).catch(() => null)),
+    );
+    for (const member of members) {
+      if (member) map.set(member.id, member);
+    }
+  }
+}
+
+/**
+ * @param {import('discord.js').Guild} guild
+ * @param {string[]} ids - at most MEMBER_FETCH_CHUNK ids
+ * @param {Map<string, import('discord.js').GuildMember>} map
+ */
+async function fetchMemberChunk(guild, ids, map) {
+  // The bulk form needs the privileged Guild Members intent; without it the
+  // request stalls and then times out, so go straight to per-id lookups.
+  const hasMembersIntent = guild.client?.options?.intents?.has?.(GatewayIntentBits.GuildMembers);
+  if (hasMembersIntent) {
+    try {
+      const members = await guild.members.fetch({ user: ids });
+      for (const [id, member] of members) map.set(id, member);
+      return;
+    } catch {
+      // Fall through to per-id lookups for this chunk.
+    }
+  }
+  await fetchMembersIndividually(guild, ids, map);
+}
+
+/**
  * Resolve guild members in batches. Discord caps a user-id member fetch at
  * 100 ids, so a large guild used to fail the whole lookup.
  * @param {import('discord.js').Guild} guild
  * @param {string[]} userIds
  * @returns {Promise<Map<string, import('discord.js').GuildMember>>}
  */
-export async function fetchMemberMap(guild, userIds) {
+async function fetchMemberMap(guild, userIds) {
   const map = new Map();
   const ids = [...new Set(userIds.filter(Boolean))];
   for (let i = 0; i < ids.length; i += MEMBER_FETCH_CHUNK) {
-    try {
-      const members = await guild.members.fetch({ user: ids.slice(i, i + MEMBER_FETCH_CHUNK) });
-      for (const [id, member] of members) map.set(id, member);
-    } catch {
-      // Fall back to user ids for this batch.
-    }
+    await fetchMemberChunk(guild, ids.slice(i, i + MEMBER_FETCH_CHUNK), map);
   }
   return map;
+}
+
+/**
+ * Name and avatar for every id, ready to draw. Guild member data is preferred;
+ * a departed member still has a Discord account, so the account itself is used
+ * instead of a default avatar or an id prefix. The id prefix only remains for
+ * an id Discord knows nothing about.
+ * @param {import('discord.js').Guild} guild
+ * @param {string[]} userIds
+ * @returns {Promise<Map<string, {username: string, avatarUrl: string|null}>>}
+ */
+export async function resolvePlayerIdentities(guild, userIds) {
+  const ids = [...new Set(userIds.filter(Boolean))];
+  const members = await fetchMemberMap(guild, ids);
+  const identities = new Map();
+
+  await Promise.all(
+    ids.map(async (id) => {
+      const member = members.get(id);
+      if (member) {
+        identities.set(id, {
+          username: member.user.username,
+          avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 128 }),
+        });
+        return;
+      }
+
+      const user = await guild.client.users.fetch(id).catch(() => null);
+      identities.set(id, {
+        username: user?.username || id.slice(0, 8),
+        avatarUrl: user ? user.displayAvatarURL({ extension: 'png', size: 128 }) : null,
+      });
+    }),
+  );
+
+  return identities;
 }
 
 /**
@@ -68,10 +145,8 @@ export async function fetchMemberMap(guild, userIds) {
  * @returns {Promise<Map<string, string>>} userId -> username
  */
 export async function fetchUsernameMap(guild, userIds) {
-  const users = new Map();
-  const members = await fetchMemberMap(guild, userIds);
-  for (const [id, member] of members) users.set(id, member.user.username);
-  return users;
+  const identities = await resolvePlayerIdentities(guild, userIds);
+  return new Map([...identities].map(([id, identity]) => [id, identity.username]));
 }
 
 function formatRow(entry, index, period, usernameMap, ping) {

@@ -4,8 +4,8 @@ import { clog } from '@lirdle/logger';
 import { generateGridDashboard } from './imageGenerator.js';
 import {
   buildLeaderboardEmbed,
-  fetchMemberMap,
   fetchUsernameMap,
+  resolvePlayerIdentities,
   formatDateLabel,
   formatMonthLabel,
 } from './leaderboardEmbed.js';
@@ -67,13 +67,13 @@ export async function runDailyLeaderboard(client, targetDateOverride = null) {
 
       if (sessions.length === 0) continue;
 
-      const memberMap = await fetchMemberMap(
+      const identities = await resolvePlayerIdentities(
         guild,
         sessions.map((session) => session.userId),
       );
 
       const players = sessions.map((session) => {
-        const memberData = memberMap.get(session.userId);
+        const identity = identities.get(session.userId);
         let state = {};
         try {
           state = JSON.parse(session.guesses || '{}');
@@ -83,8 +83,8 @@ export async function runDailyLeaderboard(client, targetDateOverride = null) {
         const guessArray = Array.isArray(state.guessWords) ? state.guessWords : [];
         return {
           userId: session.userId,
-          username: memberData?.user.username || session.userId.slice(0, 8),
-          avatarUrl: memberData?.user.displayAvatarURL({ extension: 'png', size: 128 }) || null,
+          username: identity?.username || session.userId.slice(0, 8),
+          avatarUrl: identity?.avatarUrl ?? null,
           guessWords: guessArray,
           perceivedScores: Array.isArray(state.scores) ? state.scores : [],
           won: session.won === true,
