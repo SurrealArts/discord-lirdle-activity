@@ -19,6 +19,38 @@ function authHeaders() {
   return discordAccessToken ? { Authorization: `Bearer ${discordAccessToken}` } : {};
 }
 
+const DASHBOARD_REQUEST_INTERVAL_MS = 30_000;
+let lastDashboardRequestAt = 0;
+
+/**
+ * Ask the bot to post (or refresh) this channel's live dashboard. The bot
+ * reuses the existing message, so repeated calls are cheap; they are still
+ * throttled because a save happens on every guess.
+ * @param {boolean} [force] - skip the throttle (first request of a session)
+ */
+function requestDashboard(force = false) {
+  if (!discordSdk || !discordSdk.guildId || !discordSdk.channelId) return;
+
+  const now = Date.now();
+  if (!force && now - lastDashboardRequestAt < DASHBOARD_REQUEST_INTERVAL_MS) return;
+  lastDashboardRequestAt = now;
+
+  fetch('/api/activity-launch', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({
+      guildId: discordSdk.guildId,
+      channelId: discordSdk.channelId,
+    }),
+  })
+    .then((res) => {
+      if (!res.ok) console.warn(`Dashboard request failed with ${res.status}`);
+    })
+    .catch(() => {
+      // Ignore network errors - bot may not be running
+    });
+}
+
 /**
  * Authenticate with Discord SDK, with retry logic and cached token support.
  * First tries a cached access token from localStorage. If that fails,
@@ -110,20 +142,7 @@ async function setupDiscord() {
 
     window.DISCORD_USER_ID = discordUser.id;
 
-    if (discordSdk.channelId && discordSdk.guildId) {
-      try {
-        await fetch('/api/activity-launch', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...authHeaders() },
-          body: JSON.stringify({
-            guildId: discordSdk.guildId,
-            channelId: discordSdk.channelId,
-          }),
-        });
-      } catch {
-        // Ignore errors - bot may not be running
-      }
-    }
+    requestDashboard(true);
 
     const today = new Date().toISOString().split('T')[0];
     const syncRes = await fetch(`/api/load-session?userId=${discordUser.id}&date=${today}`, {
@@ -194,11 +213,14 @@ window.saveLirdleSession = async function (targetWord, fullStateObject, statsObj
     stats: statsObject,
   };
   try {
-    await fetch('/api/save-session', {
+    const res = await fetch('/api/save-session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify(payload),
     });
+    // A fresh or finished board should bring the channel's dashboard up even
+    // if the launch request at page load failed.
+    if (res.ok) requestDashboard();
   } catch (err) {
     console.error('Failed to save to cloud', err);
   }

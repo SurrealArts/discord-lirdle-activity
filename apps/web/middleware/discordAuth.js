@@ -3,8 +3,9 @@ import { clog } from '@lirdle/logger';
 const DISCORD_API = 'https://discord.com/api/v10';
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_USER_CACHE_ENTRIES = 2000;
-const MAX_GUILD_CACHE_ENTRIES = 5000;
-const SEPARATOR = '\u0000';
+const MAX_GUILDS_PER_PAGE = 200;
+// Discord caps a user at 2000 guilds; this bounds the paging loop.
+const MAX_GUILD_PAGES = 10;
 
 /**
  * token -> verified identity. Tokens are short-lived OAuth access tokens;
@@ -14,10 +15,10 @@ const SEPARATOR = '\u0000';
 const userCache = new Map();
 
 /**
- * `${token}\0${guildId}` -> membership. Checking one guild at a time avoids
- * paging through /users/@me/guilds, which only returns 200 guilds and would
- * wrongly reject members of large servers.
- * @type {Map<string, { member: boolean, expiresAt: number }>}
+ * token -> the account's guild ids. Discord has no single-guild lookup for OAuth
+ * tokens (`/users/@me/guilds/{id}` answers 405), so membership comes from the
+ * paginated guild list, cached as one set per token.
+ * @type {Map<string, { guilds: Set<string>, expiresAt: number }>}
  */
 const guildCache = new Map();
 
@@ -128,6 +129,31 @@ export function rejectForeignUserId(req, res, claimedUserId) {
 }
 
 /**
+ * Read every guild the token's account belongs to, following pagination.
+ * @param {string} token
+ * @returns {Promise<Set<string>>}
+ */
+async function fetchGuildIds(token) {
+  const guildIds = new Set();
+  let after = null;
+
+  for (let page = 0; page < MAX_GUILD_PAGES; page += 1) {
+    const query = new URLSearchParams({ limit: String(MAX_GUILDS_PER_PAGE) });
+    if (after) query.set('after', after);
+
+    const guilds = await discordRequest(token, `/users/@me/guilds?${query.toString()}`);
+    if (!Array.isArray(guilds) || guilds.length === 0) break;
+
+    for (const guild of guilds) guildIds.add(guild.id);
+    if (guilds.length < MAX_GUILDS_PER_PAGE) break;
+
+    after = guilds[guilds.length - 1].id;
+  }
+
+  return guildIds;
+}
+
+/**
  * Check whether the token's account is a member of a guild.
  * @param {string} token
  * @param {string} guildId
@@ -136,32 +162,15 @@ export function rejectForeignUserId(req, res, claimedUserId) {
 export async function checkGuildMembership(token, guildId) {
   if (!token || !guildId) return null;
 
-  const key = `${token}${SEPARATOR}${guildId}`;
   const now = Date.now();
-  const cached = guildCache.get(key);
-  if (cached && now < cached.expiresAt) return cached.member;
+  const cached = guildCache.get(token);
+  if (cached && now < cached.expiresAt) return cached.guilds.has(guildId);
 
   try {
-    const response = await fetch(`${DISCORD_API}/users/@me/guilds/${encodeURIComponent(guildId)}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-
-    // 403/404 means the account is not a member (or the guild is gone).
-    if (response.status === 403 || response.status === 404) {
-      guildCache.set(key, { member: false, expiresAt: now + CACHE_TTL_MS });
-      pruneCache(guildCache, MAX_GUILD_CACHE_ENTRIES);
-      return false;
-    }
-    if (!response.ok) {
-      const error = new Error(`Discord API guild lookup returned ${response.status}`);
-      error.status = response.status;
-      throw error;
-    }
-
-    await response.json();
-    guildCache.set(key, { member: true, expiresAt: now + CACHE_TTL_MS });
-    pruneCache(guildCache, MAX_GUILD_CACHE_ENTRIES);
-    return true;
+    const guilds = await fetchGuildIds(token);
+    guildCache.set(token, { guilds, expiresAt: now + CACHE_TTL_MS });
+    pruneCache(guildCache, MAX_USER_CACHE_ENTRIES);
+    return guilds.has(guildId);
   } catch (error) {
     clog(
       console.error,
