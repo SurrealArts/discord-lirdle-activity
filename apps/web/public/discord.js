@@ -97,10 +97,16 @@ async function authenticateWithRetry(clientId, maxRetries = 3) {
         scope: ['identify', 'guilds'],
       });
 
+      // The exchange only accepts codes from a browser that holds this
+      // session's challenge, so fetch a fresh one for every attempt.
+      const challenge = await fetch('/api/token/challenge', { cache: 'no-store' }).then((res) =>
+        res.json(),
+      );
+
       const response = await fetch('/api/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({ code, nonce: challenge.nonce }),
       });
 
       const data = await response.json();
