@@ -223,7 +223,11 @@ export async function generateGridDashboard(players, title) {
   if (N === 0) {
     ctx.fillStyle = '#9ca3af';
     ctx.font = '20px sans-serif';
-    ctx.fillText('No players yet — be the first!', width / 2, TITLE_HEIGHT + (height - TITLE_HEIGHT) / 2);
+    ctx.fillText(
+      'No players yet — be the first!',
+      width / 2,
+      TITLE_HEIGHT + (height - TITLE_HEIGHT) / 2,
+    );
   }
 
   // Mini Block Settings
