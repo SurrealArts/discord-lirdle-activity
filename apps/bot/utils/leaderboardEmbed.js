@@ -80,6 +80,12 @@ async function fetchMemberMap(guild, userIds) {
   return map;
 }
 
+/** @param {import('discord.js').User} user */
+const toIdentity = (user) => ({
+  username: user.username,
+  avatarUrl: user.displayAvatarURL({ extension: 'png', size: 128 }),
+});
+
 /**
  * @param {string} userId
  * @returns {{username: string, avatarUrl: string|null}|null}
@@ -139,10 +145,7 @@ export async function resolvePlayerIdentities(guild, userIds) {
       missing.push(id);
       continue;
     }
-    const identity = {
-      username: member.user.username,
-      avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 128 }),
-    };
+    const identity = toIdentity(member.user);
     identities.set(id, identity);
     rememberIdentity(id, identity);
   }
@@ -151,10 +154,7 @@ export async function resolvePlayerIdentities(guild, userIds) {
   // over the id prefix.
   await forEachLimited(missing, MEMBER_FETCH_CONCURRENCY, async (id) => {
     const user = await guild.client.users.fetch(id).catch(() => null);
-    const identity = {
-      username: user?.username || id.slice(0, 8),
-      avatarUrl: user ? user.displayAvatarURL({ extension: 'png', size: 128 }) : null,
-    };
+    const identity = user ? toIdentity(user) : { username: id.slice(0, 8), avatarUrl: null };
     identities.set(id, identity);
     if (user) rememberIdentity(id, identity);
   });
