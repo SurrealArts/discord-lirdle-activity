@@ -2,7 +2,7 @@
 
 # Lirdle: Discord Activity & Bot
 
-A full-stack Discord application bringing the "One Lie Per Line" word game natively to Discord voice channels. This project is structured as a **pnpm v11 monorepo** and includes the interactive Activity frontend, an Express backend, a Discord.js utility bot, and a persistent SQLite database. I dedicate this to Eric Promislow for the original [lirdle game](https://lirdle.com)! (His [github repo](https://github.com/ericpromislow/lirdle))
+A full-stack Discord application bringing the "One Lie Per Line" word game natively to Discord voice channels. This project is structured as a **pnpm v11 monorepo** and includes the interactive Activity frontend, an Express backend, a Discord.js utility bot, and a PostgreSQL database. I dedicate this to Eric Promislow for the original [lirdle game](https://lirdle.com)! (His [github repo](https://github.com/ericpromislow/lirdle))
 
 ## Features
 
@@ -14,7 +14,7 @@ A full-stack Discord application bringing the "One Lie Per Line" word game nativ
 
 ## Deployment
 
-This application is designed to be deployed using Docker. The database is stored in a persistent Docker volume (`lirdle_sqlite_data`) so game streaks are never lost.
+This application is designed to be deployed using Docker. The database runs in a PostgreSQL container backed by the persistent Docker volume `lirdle_pg_data`, so game streaks are never lost.
 
 ### 1. Environment Setup
 
@@ -41,6 +41,16 @@ LOG_TIMEZONE=UTC
 
 # Get your token from cloudflare's cloudflared.
 TUNNEL_TOKEN=your_cloudflare_tunnel_token
+
+# PostgreSQL. POSTGRES_PASSWORD is required by docker-compose.
+POSTGRES_USER=lirdle
+POSTGRES_PASSWORD=change-me
+POSTGRES_DB=lirdle
+POSTGRES_PORT=5432
+DATABASE_URL=postgresql://lirdle:change-me@localhost:5432/lirdle?schema=public
+
+# Integration tests only. Never point this at a production database.
+TEST_DATABASE_URL=
 ```
 
 ### 2. Launch the Stack
@@ -51,20 +61,20 @@ Start the Web server, Bot, and Cloudflare Tunnel:
 docker-compose up -d --build
 ```
 
-### 3. Initialize the Database (First Run Only)
+### 3. Apply Migrations
 
-Once the containers are running, push the Prisma schema to the SQLite volume:
-
-```bash
-docker-compose exec web pnpm --filter @lirdle/db exec prisma db push
-docker-compose exec web pnpm --filter @lirdle/db exec prisma generate
-```
-
-Or, from the project, which exists as an option to force-reset the db:
+The entrypoint applies committed migrations on every start. To run them by hand:
 
 ```bash
-pnpm run force-reset-db
+docker compose exec web pnpm db:migrate
 ```
+
+`pnpm run force-reset-db` drops and rebuilds the database.
+
+To move an existing SQLite database to PostgreSQL, run
+`packages/db/scripts/migrate-sqlite.sh` (generates a pgloader command from the
+SQLite file), load it, then check the result with
+`packages/db/scripts/verify-migration.js --sqlite <path to dev.db>`.
 
 ---
 
@@ -73,20 +83,23 @@ pnpm run force-reset-db
 If you are developing locally without Docker, follow these steps:
 
 1. **Install Dependencies:**
-   _(Note: Native packages like canvas and better-sqlite3 require build approvals in pnpm v10)_
 
    ```bash
    pnpm install
    pnpm approve-builds --all
    ```
 
-2. **Generate Prisma Client:**
+2. **Start PostgreSQL and set `DATABASE_URL`.** Either bring up the compose `db`
+   service or point `DATABASE_URL` at your own PostgreSQL 17 instance.
+
+3. **Generate the Prisma Client and apply migrations:**
 
    ```bash
    pnpm --filter @lirdle/db exec prisma generate
+   pnpm db:migrate
    ```
 
-3. **Set `IS_DOCKER` in `.env` to `false`:**
+4. **Set `IS_DOCKER` in `.env` to `false`:**
 
    ```env
    # [...]
@@ -99,7 +112,7 @@ If you are developing locally without Docker, follow these steps:
    # [...]
    ```
 
-4. **Start Development Servers:**
+5. **Start Development Servers:**
 
    ```bash
    # Terminal 1: Run the Tunnel (./apps/web)
