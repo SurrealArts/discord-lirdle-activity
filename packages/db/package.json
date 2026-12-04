@@ -6,7 +6,8 @@
   "main": "index.js",
   "exports": {
     ".": "./index.js",
-    "./leaderboard.js": "./leaderboard.js"
+    "./leaderboard.js": "./leaderboard.js",
+    "./stats.js": "./stats.js"
   },
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
