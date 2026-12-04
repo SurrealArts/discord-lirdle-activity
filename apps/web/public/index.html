@@ -33,6 +33,10 @@
       <button type="button" id="myStatsToggle">📊 My Stats</button>
     </header>
 
+    <div id="yesterdaysWord" class="summary yesterday-word hidden">
+      Yesterday's word: <strong id="theAnswer"></strong>
+    </div>
+
     <h2 id="result" class="collapsible hidden">
       <span id="result1"></span>
     </h2>
@@ -133,6 +137,7 @@
           <h3>📊 My Lirdle Stats</h3>
           <button id="closeMyStats" type="button">Close</button>
         </div>
+        <div id="myStatsYesterday" class="my-stats-yesterday"></div>
         <div id="myStatsBody">
           <div class="my-stats-loading">Loading your stats...</div>
         </div>
@@ -148,24 +153,12 @@
             <button id="myStatsRefresh" type="button">🔄 Refresh</button>
           </div>
           <div id="myStatsList"></div>
+          <div id="myStatsDetail" class="my-stats-detail hidden"></div>
         </div>
       </div>
     </div>
-    <div id="statistics" class="hidden" style="display: none">
-      <div id="closeRow">
-        <button class="button" type="button" id="shareStats">Copy to Clipboard</button>
-        <button id="closeStats" type="button">Close</button>
-      </div>
-      <br />
-      <div id="statsBody"></div>
-    </div>
-
-    <!-- Hidden containers used by view.js — kept for DOM query compatibility, not displayed -->
-    <div id="yesterdaysWord" class="summary hidden" style="display: none">
-      Yesterday's word was "<span id="theAnswer"></span>"<span id="answerStats"></span>.
-    </div>
-    <div id="todaysStats" class="summary hidden" style="display: none">
-      Today's stats so far: <span id="todaysPctFinishedSoFar"></span>% finished, avg tries:
+    <div id="todaysStats" class="summary hidden">
+      Today's stats so far: <span id="todaysPctFinishedSoFar"></span> finished, avg tries:
       <span id="todaysAvgSoFar"></span>.
     </div>
     <div id="tofw" class="tofw hidden" style="display: none">

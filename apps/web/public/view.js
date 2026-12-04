@@ -1,6 +1,7 @@
 // Copyright (C) 2023 Bovination Productions, MIT License
 
-import { devMode, getDateNumber, getYesterdaysWord } from './numbers.js';
+import { getDateNumber } from './numbers.js';
+import { formatDailyStats } from './statsFormat.js';
 
 /**
  * @constructor
@@ -40,11 +41,6 @@ View.prototype = {
   /** @param {Object} model - Model instance */
   setModel(model) {
     this.model = model;
-  },
-  /** Post-initialization setup: show yesterday's word stats. */
-  setModelContinue() {
-    this.showYesterdaysWord();
-    // this.initializeTheme(this.model.prefs.theme);
   },
   /**
    * Restore the board to a previously saved state, including guess words,
@@ -238,7 +234,6 @@ View.prototype = {
       setTimeout(setTimeLeft, 1 * 1000);
     };
     setTimeout(setTimeLeft, 0);
-    this.showStats();
   },
   /**
    * changes: array of [index, actualResult, displayedResult]
@@ -349,25 +344,6 @@ View.prototype = {
     );
     matchingWordsPanel.classList.remove('hidden');
     matchingWordsPanel.classList.add('show');
-  },
-
-  /** Show the statistics overlay if there are enough games played (more than 2). */
-  showStats() {
-    const stats = this.model.stats;
-    if (stats.totalUnfinishedGames <= 2 && stats.totalFinishedGames <= 2) {
-      return;
-    }
-    const statsDiv = document.getElementById('statistics');
-    if (!statsDiv) {
-      console.log("Can't find the stats div");
-      return;
-    }
-    const statsBody = statsDiv.querySelector('div#statsBody');
-    if (statsBody) {
-      statsBody.innerHTML = stats.getStatsSummary();
-    }
-    statsDiv.classList.remove('hidden');
-    statsDiv.classList.add('show');
   },
 
   /**
@@ -626,48 +602,6 @@ View.prototype = {
     }
   },
   /**
-   * Fetch and display yesterday's word and its aggregate stats
-   * (percentage finished, average tries) from the stats API.
-   */
-  showYesterdaysWord() {
-    if (!devMode()) {
-      const yesterdaysWord = getYesterdaysWord();
-      const yesterdaysWordElt = document.getElementById('yesterdaysWord');
-      const answerStatsElt = yesterdaysWordElt.querySelector('span#answerStats');
-      if (!answerStatsElt) {
-        return;
-      }
-      yesterdaysWordElt.querySelector('span#theAnswer').textContent = yesterdaysWord;
-      yesterdaysWordElt.classList.remove('hidden');
-      yesterdaysWordElt.classList.add('show');
-      // TODO: treat Feb 18/23 as 0 and drop all uses of the 8-digit num except to calc the position
-      const currentDateNumber = getDateNumber() - 20230218 - 1;
-      let failureCount = 0;
-      let intervalPID = 0;
-      const fetchFunc = () => {
-        fetch(`stats/day${pad(currentDateNumber, 4, '0')}.json`)
-          .then((response) => {
-            return response.json();
-          })
-          .then((data) => {
-            const fractionFinished = (data.finished * 1.0) / data.started;
-            const fractionFinishedDisplay = Math.round(100 * fractionFinished);
-            const avgTriesDisplay = Math.round(100 * data.finishedDetails.average) / 100.0;
-            answerStatsElt.textContent = ` (${fractionFinishedDisplay}% finished, avg tries: ${avgTriesDisplay})`;
-          })
-          .catch((err) => {
-            console.log(`Error fetching - ${err}`);
-            failureCount += 1;
-            if (failureCount > 10) {
-              clearInterval(intervalPID);
-            }
-          });
-      };
-      fetchFunc();
-      intervalPID = setInterval(fetchFunc, 30 * 60000);
-    }
-  },
-  /**
    * Fetch and display today's aggregate stats (percentage finished,
    * average tries) from the stats API. Polls every 10 minutes.
    */
@@ -690,17 +624,17 @@ View.prototype = {
           return response.json();
         })
         .then((data) => {
-          if (data.finished === 0) {
-            // We've got an early finisher, so assume their result hasn't been picked up yet.
-            data.finished += 1;
-            data.started += 1;
-            data.finishedDetails = { average: numTriesNeededHere };
+          // We've got an early finisher, so assume their result hasn't been picked up yet.
+          if (data.started === 0) {
+            data = { started: 1, finished: 1, finishedDetails: { average: numTriesNeededHere } };
           }
-          const fractionFinished = (data.finished * 1.0) / data.started;
-          const fractionFinishedDisplay = Math.round(100 * fractionFinished);
-          const avgTriesDisplay = Math.round(100 * data.finishedDetails.average) / 100.0;
-          todaysPctFinishedSoFarElt.textContent = fractionFinishedDisplay.toString();
-          todaysAvgSoFarElt.textContent = avgTriesDisplay.toString();
+          const { finishedPct, avgTries } = formatDailyStats({
+            started: data.started,
+            finished: data.finished,
+            average: data.finishedDetails?.average ?? 0,
+          });
+          todaysPctFinishedSoFarElt.textContent = finishedPct;
+          todaysAvgSoFarElt.textContent = avgTries;
           if (needToRevealTodaysElt) {
             todaysStatsElt.classList.remove('hidden');
             todaysStatsElt.classList.add('show');
