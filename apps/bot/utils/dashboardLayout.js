@@ -58,6 +58,6 @@ export function computeDashboardLayout(playerCount) {
     scale,
     tileWidth,
     tileHeight,
-    originY: DASHBOARD_TITLE_HEIGHT + (CONTENT_HEIGHT - rows * tileHeight) / 2,
+    originY: DASHBOARD_PADDING + DASHBOARD_TITLE_HEIGHT + (CONTENT_HEIGHT - rows * tileHeight) / 2,
   };
 }

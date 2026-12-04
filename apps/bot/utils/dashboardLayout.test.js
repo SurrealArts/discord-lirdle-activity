@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { DASHBOARD_WIDTH, DASHBOARD_HEIGHT, computeDashboardLayout } from './dashboardLayout.js';
 
 const EPS = 1e-9;
+const PADDING = 12;
+const TITLE_HEIGHT = 36;
 const near = (actual, expected, message) =>
   assert.ok(Math.abs(actual - expected) <= EPS, `${message}: ${actual} != ${expected}`);
 
@@ -44,11 +46,23 @@ test('chooses the largest uniform tile that fits', () => {
 });
 
 test('every grid fits the padded content box', () => {
+  for (const count of [0, 1, 7, 40]) {
+    const layout = computeDashboardLayout(count);
+    assert.equal(layout.padding, PADDING, `padding for ${count}`);
+    assert.equal(layout.titleHeight, TITLE_HEIGHT, `titleHeight for ${count}`);
+    near(layout.tileWidth, 180 * layout.scale, `tileWidth for ${count}`);
+    near(layout.tileHeight, 280 * layout.scale, `tileHeight for ${count}`);
+    near(
+      layout.originY,
+      PADDING + TITLE_HEIGHT + (220 - layout.rows * layout.tileHeight) / 2,
+      `originY for ${count}`,
+    );
+  }
   for (let count = 0; count <= 200; count++) {
     const layout = computeDashboardLayout(count);
     assert.ok(layout.cols * layout.tileWidth <= 488 + EPS, `width at ${count}`);
     assert.ok(layout.rows * layout.tileHeight <= 220 + EPS, `height at ${count}`);
-    assert.ok(layout.originY >= 36 - EPS, `top at ${count}`);
+    assert.ok(layout.originY >= 48 - EPS, `top at ${count}`);
     assert.ok(layout.originY + layout.rows * layout.tileHeight <= 268 + EPS, `bottom at ${count}`);
   }
 });

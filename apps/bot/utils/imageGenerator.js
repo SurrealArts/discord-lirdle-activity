@@ -190,7 +190,8 @@ async function drawAvatar(ctx, player, centerX, y, size) {
  */
 export async function generateGridDashboard(players, title) {
   const layout = computeDashboardLayout(players.length);
-  const { width, height, cols, scale, tileWidth, tileHeight, originY, titleHeight } = layout;
+  const { width, height, padding, cols, scale, tileWidth, tileHeight, originY, titleHeight } =
+    layout;
 
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
@@ -200,7 +201,7 @@ export async function generateGridDashboard(players, title) {
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 24px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(title, width / 2, titleHeight - 10);
+  ctx.fillText(title, width / 2, padding + titleHeight - 10);
 
   // Nobody has played yet: say so on the board instead of leaving it blank.
   if (players.length === 0) {
@@ -209,7 +210,7 @@ export async function generateGridDashboard(players, title) {
     ctx.fillText(
       'No players yet — be the first!',
       width / 2,
-      titleHeight + (height - titleHeight) / 2,
+      padding + titleHeight + (height - 2 * padding - titleHeight) / 2,
     );
   }
 
