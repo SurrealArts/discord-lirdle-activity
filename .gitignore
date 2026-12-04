@@ -3,4 +3,5 @@ node_modules
 *.db
 *.db-journal
 dev.db
+notes/
 docker-compose.override.yml

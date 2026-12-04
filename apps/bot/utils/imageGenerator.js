@@ -1,4 +1,5 @@
 import { createCanvas, loadImage } from 'canvas';
+import { TILE_BASE_WIDTH, computeDashboardLayout } from './dashboardLayout.js';
 
 const COLORS = {
   EMPTY: '#C9C9C9',
@@ -188,26 +189,9 @@ async function drawAvatar(ctx, player, centerX, y, size) {
  * Used for BOTH Live Spectator and the Midnight Leaderboard.
  */
 export async function generateGridDashboard(players, title) {
-  // Determine Grid Scaling based on Player Count
-  const N = players.length;
-  let cols = Math.min(N, 4);
-  if (N === 0) cols = 1;
-  const rows = Math.ceil(N / cols) || 1;
-
-  let scale;
-  if (N <= 2) scale = 1.2;
-  else if (N <= 4) scale = 1.0;
-  else if (N <= 8) scale = 0.85;
-  else scale = 0.7;
-
-  // Base Tile Dimensions (Before Scale)
-  const T_WIDTH = 180;
-  const T_HEIGHT = 280;
-
-  const PADDING = 40;
-  const TITLE_HEIGHT = 80;
-  const width = Math.max(600, cols * T_WIDTH * scale + PADDING * 2);
-  const height = TITLE_HEIGHT + rows * T_HEIGHT * scale + PADDING * 2;
+  const layout = computeDashboardLayout(players.length);
+  const { width, height, padding, cols, scale, tileWidth, tileHeight, originY, titleHeight } =
+    layout;
 
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
@@ -215,18 +199,18 @@ export async function generateGridDashboard(players, title) {
   ctx.fillStyle = COLORS.BACKGROUND;
   ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 32px sans-serif';
+  ctx.font = 'bold 24px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(title, width / 2, 50);
+  ctx.fillText(title, width / 2, padding + titleHeight - 10, width - padding * 2);
 
   // Nobody has played yet: say so on the board instead of leaving it blank.
-  if (N === 0) {
+  if (players.length === 0) {
     ctx.fillStyle = '#9ca3af';
     ctx.font = '20px sans-serif';
     ctx.fillText(
       'No players yet — be the first!',
       width / 2,
-      TITLE_HEIGHT + (height - TITLE_HEIGHT) / 2,
+      padding + titleHeight + (height - 2 * padding - titleHeight) / 2,
     );
   }
 
@@ -240,21 +224,21 @@ export async function generateGridDashboard(players, title) {
   const GRID_WIDTH = 5 * M_CELL + 4 * M_GAP;
 
   // Render Each Player
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < players.length; i++) {
     const player = players[i];
     const r = Math.floor(i / cols);
-    const itemsInThisRow = Math.min(cols, N - r * cols);
-    const rowWidth = itemsInThisRow * T_WIDTH * scale;
+    const itemsInThisRow = Math.min(cols, players.length - r * cols);
+    const rowWidth = itemsInThisRow * tileWidth;
     const startX = (width - rowWidth) / 2;
 
-    const x = startX + (i % cols) * T_WIDTH * scale;
-    const y = TITLE_HEIGHT + r * T_HEIGHT * scale;
+    const x = startX + (i % cols) * tileWidth;
+    const y = originY + r * tileHeight;
 
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
 
-    const colCenter = T_WIDTH / 2;
+    const colCenter = TILE_BASE_WIDTH / 2;
 
     // Player Avatar
     await drawAvatar(ctx, player, colCenter, 20, 48);
