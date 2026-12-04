@@ -81,3 +81,24 @@ test('rejects counts that are not non-negative integers', () => {
     assert.throws(() => computeDashboardLayout(value), RangeError);
   }
 });
+
+test('brute-force maximality: no other grid gives a larger uniform tile', () => {
+  const CW = 488;
+  const CH = 220;
+  const BASE_W = 180;
+  const BASE_H = 280;
+  const EPS = 1e-9;
+  for (let count = 0; count <= 100; count++) {
+    const layout = computeDashboardLayout(count);
+    let maxScale = -Infinity;
+    for (let cols = 1; cols <= Math.max(1, count); cols++) {
+      const rows = Math.ceil(Math.max(1, count) / cols);
+      const scale = Math.min(CW / cols / BASE_W, CH / rows / BASE_H);
+      if (scale > maxScale) maxScale = scale;
+    }
+    assert.ok(
+      Math.abs(layout.scale - maxScale) <= EPS,
+      `count ${count}: ${layout.scale} != ${maxScale}`,
+    );
+  }
+});
