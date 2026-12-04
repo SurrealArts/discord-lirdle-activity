@@ -11,7 +11,8 @@
     "./connection.js": "./connection.js"
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "db:migrate": "prisma migrate deploy"
   },
   "keywords": [],
   "author": "",
