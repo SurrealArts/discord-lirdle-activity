@@ -1,6 +1,6 @@
 import { DiscordSDK } from './vendor/discord-sdk.js';
-import { formatYesterdayLine } from './statsFormat.js';
-import { getDateNumberForUtcDateString } from './dates.js';
+import { splitYesterdayLine } from './statsFormat.js?v=__VERSION__';
+import { getDateNumberForUtcDateString } from './dates.js?v=__VERSION__';
 
 let discordSdk;
 let discordUser = null;
@@ -46,7 +46,7 @@ function renderYesterdayWord(data) {
   const line = document.getElementById('yesterdaysWord');
   const value = document.getElementById('theAnswer');
   if (!line || !value || !data || !data.word) return;
-  value.textContent = data.word;
+  value.textContent = data.word.toUpperCase();
   line.classList.remove('hidden');
 }
 
@@ -478,11 +478,29 @@ async function refreshMyStats() {
   renderStatsHistory(data);
 
   const section = document.getElementById('myStatsYesterday');
-  if (section) {
-    section.textContent = yesterday
-      ? formatYesterdayLine(yesterday.wordData, yesterday.dailyStats)
-      : 'Yesterday’s stats are unavailable.';
+  if (section) renderMyStatsYesterday(section, yesterday);
+}
+
+/**
+ * Paint the My Stats yesterday line, keeping the player's word uppercase and
+ * green like the hint box's.
+ * @param {HTMLElement} section - The yesterday block inside the modal
+ * @param {{ wordData: { date: string, word: string | null } | null, dailyStats: { started: number, finished: number, average: number } } | null} yesterday - Yesterday payload
+ */
+function renderMyStatsYesterday(section, yesterday) {
+  if (!yesterday) {
+    section.textContent = 'Yesterday’s stats are unavailable.';
+    return;
   }
+  const { before, word, after } = splitYesterdayLine(yesterday.wordData, yesterday.dailyStats);
+  if (!word) {
+    section.textContent = before;
+    return;
+  }
+  const answer = document.createElement('strong');
+  answer.className = 'yesterday-answer';
+  answer.textContent = word;
+  section.replaceChildren(document.createTextNode(before), answer, document.createTextNode(after));
 }
 
 function setupMyStatsPanel() {

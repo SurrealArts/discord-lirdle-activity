@@ -1,9 +1,9 @@
 // Copyright (C) 2023 Bovination Productions, MIT License
 // Revamped for Discord Activity 2026
 
-import View from './view.js';
-import Model from './model.js';
-import { getDateNumber } from './numbers.js';
+import View from './view.js?v=__VERSION__';
+import Model from './model.js?v=__VERSION__';
+import { getDateNumber } from './numbers.js?v=__VERSION__';
 
 let view = null;
 let model = view;

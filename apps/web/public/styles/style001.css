@@ -98,11 +98,19 @@ header .subtitle {
 header #myStatsToggle {
   margin-top: 10px;
 }
+header .app-version {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  opacity: 0.7;
+}
 .yesterday-word {
-  text-align: center;
+  text-align: left;
   color: var(--muted);
   font-size: 0.85rem;
-  margin: 4px 0 10px;
+  margin: 4px 0;
 }
 .my-stats-yesterday {
   margin: 6px 0 8px;
@@ -567,8 +575,10 @@ div#matchingWords textarea {
   color: var(--muted);
   font-style: italic;
 }
-#theAnswer {
+#theAnswer,
+.yesterday-answer {
   font-weight: bold;
+  text-transform: uppercase;
   color: var(--green);
 }
 

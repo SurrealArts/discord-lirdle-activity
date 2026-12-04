@@ -1,4 +1,4 @@
-import { WORDS } from './words.js';
+import { WORDS } from './words.js?v=__VERSION__';
 
 /**
  * Create initial solver state with the full word list as possible words.

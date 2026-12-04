@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDailyStats, formatYesterdayLine } from '../apps/web/public/statsFormat.js';
+import {
+  formatDailyStats,
+  formatYesterdayLine,
+  splitYesterdayLine,
+} from '../apps/web/public/statsFormat.js';
 
 test('zero-started day formats as dashes', () => {
   assert.deepEqual(formatDailyStats({ started: 0, finished: 0, average: 0 }), {
@@ -40,6 +44,23 @@ test('yesterday line handles a recorded word with zero games', () => {
       { started: 0, finished: 0, average: 0 },
     ),
     'Yesterday (2026-12-02): CRANE — no games recorded.',
+  );
+});
+
+test('split line isolates an uppercase word between the sentence parts', () => {
+  assert.deepEqual(
+    splitYesterdayLine(
+      { date: '2026-12-02', word: 'crane' },
+      { started: 0, finished: 0, average: 0 },
+    ),
+    { before: 'Yesterday (2026-12-02): ', word: 'CRANE', after: ' — no games recorded.' },
+  );
+});
+
+test('split line keeps a wordless line whole', () => {
+  assert.deepEqual(
+    splitYesterdayLine({ date: '2026-12-02', word: null }, { started: 0, finished: 0, average: 0 }),
+    { before: 'No Lirdle played on 2026-12-02.', word: null, after: '' },
   );
 });
 

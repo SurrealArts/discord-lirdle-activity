@@ -1,7 +1,7 @@
 // Copyright (C) 2023 Bovination Productions, MIT License
 
-import { getDateNumber } from './numbers.js';
-import { formatDailyStats } from './statsFormat.js';
+import { getDateNumber } from './numbers.js?v=__VERSION__';
+import { formatDailyStats } from './statsFormat.js?v=__VERSION__';
 
 /**
  * @constructor

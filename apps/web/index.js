@@ -2,6 +2,7 @@ import '../../config.js';
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
+import { readFile } from 'fs/promises';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
 import { clog } from '@lirdle/logger';
@@ -32,7 +33,36 @@ app.use(cors());
 app.use(express.json());
 app.set('trust proxy', 1);
 
-app.use(express.static(path.join(__dirname, 'public')));
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const { version: APP_VERSION } = JSON.parse(
+  await readFile(new URL('../../package.json', import.meta.url), 'utf8'),
+);
+
+/**
+ * Serve the page and its local JS/CSS with the running version stamped in.
+ * Asset URLs carry `?v=<version>`, so a release always fetches fresh files: a
+ * stylesheet cached for hours used to leave players on the old UI after a
+ * deploy. HTML/CSS/JS are also marked no-cache so they revalidate every load.
+ */
+app.use((req, res, next) => {
+  const isPage = req.path === '/' || req.path === '/index.html';
+  if (!isPage && !/\.(?:js|css)$/.test(req.path)) return next();
+
+  const file = isPage
+    ? path.join(PUBLIC_DIR, 'index.html')
+    : path.join(PUBLIC_DIR, path.normalize(req.path));
+  if (!file.startsWith(PUBLIC_DIR)) return next();
+
+  readFile(file, 'utf8').then(
+    (contents) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.type(path.extname(file)).send(contents.replaceAll('__VERSION__', APP_VERSION));
+    },
+    () => next(),
+  );
+});
+
+app.use(express.static(PUBLIC_DIR, { index: false }));
 
 authRoutes.setDependencies({ CLIENT_ID, CLIENT_SECRET });
 guessRoutes.setDependencies({ db, crypto, CLIENT_SECRET });

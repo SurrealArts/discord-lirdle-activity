@@ -9,7 +9,7 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Lirdle: One Lie Per Line</title>
-    <link rel="stylesheet" href="styles/style001.css" />
+    <link rel="stylesheet" href="styles/style001.css?v=__VERSION__" />
     <link rel="stylesheet" href="./vendor/toastr.min.css" />
     <link rel="stylesheet" href="./vendor/animate.min.css" />
   </head>
@@ -29,13 +29,10 @@
     <header>
       <h1>Lirdle</h1>
       <p class="subtitle">One lie per line</p>
+      <span id="appVersion" class="app-version">v__VERSION__</span>
       <!-- Reachable at any time, not only after finishing the puzzle. -->
       <button type="button" id="myStatsToggle">📊 My Stats</button>
     </header>
-
-    <div id="yesterdaysWord" class="summary yesterday-word hidden">
-      Yesterday's word: <strong id="theAnswer"></strong>
-    </div>
 
     <h2 id="result" class="collapsible hidden">
       <span id="result1"></span>
@@ -124,6 +121,10 @@
         <label for="toggle-num-left">Showing # possibilities is off</label>
         <input name="toggle-num-left" id="toggle-num-left" type="checkbox" />
         <hr />
+        <div id="yesterdaysWord" class="summary yesterday-word hidden">
+          Yesterday's word: <strong id="theAnswer"></strong>
+        </div>
+        <hr />
         <button type="button" name="clear-markers" id="clear-markers">
           Clear the truth/lie markers
         </button>
@@ -171,7 +172,7 @@
 
     <script src="./vendor/jquery-3.6.0.min.js"></script>
     <script src="./vendor/toastr.min.js"></script>
-    <script src="./script.js" type="module"></script>
-    <script src="./discord.js" type="module"></script>
+    <script src="./script.js?v=__VERSION__" type="module"></script>
+    <script src="./discord.js?v=__VERSION__" type="module"></script>
   </body>
 </html>

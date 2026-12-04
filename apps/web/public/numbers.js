@@ -1,9 +1,9 @@
 // Copyright (C) 2023 Bovination Productions, MIT License
 // Revamped for Discord Activity 2026
 
-import * as perturb from './perturb.js';
-import { evalPossibleWords } from './solver.js';
-import { getDateNumber } from './dates.js';
+import * as perturb from './perturb.js?v=__VERSION__';
+import { evalPossibleWords } from './solver.js?v=__VERSION__';
+import { getDateNumber } from './dates.js?v=__VERSION__';
 
 export { getDateNumber };
 

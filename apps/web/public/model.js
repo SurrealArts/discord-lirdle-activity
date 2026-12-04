@@ -1,10 +1,10 @@
 // Copyright (C) 2023 Bovination Productions, MIT License
 // Revamped for Discord Activity 2026
 
-import { WORDS, OTHERWORDS } from './words.js';
-import { devMode, getDateNumber } from './numbers.js';
-import Stats from './stats.js';
-import { getSolverData, updateSolver } from './solver.js';
+import { WORDS, OTHERWORDS } from './words.js?v=__VERSION__';
+import { devMode, getDateNumber } from './numbers.js?v=__VERSION__';
+import Stats from './stats.js?v=__VERSION__';
+import { getSolverData, updateSolver } from './solver.js?v=__VERSION__';
 
 const INIT_NUM_ROWS = 6;
 
