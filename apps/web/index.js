@@ -39,7 +39,7 @@ guessRoutes.setDependencies({ db, crypto, CLIENT_SECRET });
 sessionRoutes.setDependencies({ db, crypto });
 configRoutes.setDependencies({ CLIENT_ID, db });
 teaseRoutes.setDependencies({ __dirname });
-statsRoutes.setDependencies({ __dirname });
+statsRoutes.setDependencies({ db });
 
 app.use('/', authRoutes);
 app.use('/', guessRoutes);
