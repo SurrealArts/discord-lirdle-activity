@@ -1,6 +1,10 @@
 #!/bin/sh
-echo "Migrating database..."
+set -eu
+: "${DATABASE_URL:?DATABASE_URL must be set to a postgresql:// URL}"
+
+echo "Applying database migrations..."
 cd /app/packages/db
-npx prisma db push
+pnpm exec prisma migrate deploy
+
 echo "Starting application..."
 exec "$@"

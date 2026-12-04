@@ -14,6 +14,10 @@ services:
     environment:
       TUNNEL_TOKEN: ''
 
+  db:
+    # Loopback only: the dev database must not be reachable from the network.
+    ports: ['127.0.0.1:${POSTGRES_PORT:-5432}:5432']
+
   tunnel:
     # Blank the production tunnel token inherited from .env: the dev stack must
     # never connect a second connector to the production tunnel (Cloudflare

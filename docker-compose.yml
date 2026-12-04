@@ -1,4 +1,19 @@
 services:
+  db:
+    image: postgres:17-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lirdle}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-lirdle}
+    volumes:
+      - lirdle_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   web:
     image: ghcr.io/surrealarts/discord-lirdle-activity:latest
     restart: always
@@ -8,9 +23,10 @@ services:
     env_file:
       - .env
     environment:
-      - DATABASE_URL=file:/app/data/dev.db
-    volumes:
-      - lirdle_sqlite_data:/app/data
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-lirdle}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-lirdle}?schema=public
+    depends_on:
+      db:
+        condition: service_healthy
 
   bot:
     image: ghcr.io/surrealarts/discord-lirdle-activity:latest
@@ -23,11 +39,12 @@ services:
     env_file:
       - .env
     environment:
-      - DATABASE_URL=file:/app/data/dev.db
-    volumes:
-      - lirdle_sqlite_data:/app/data
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-lirdle}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-lirdle}?schema=public
     depends_on:
-      - web
+      web:
+        condition: service_started
+      db:
+        condition: service_healthy
 
   tunnel:
     image: cloudflare/cloudflared:latest
@@ -39,4 +56,4 @@ services:
       - web
 
 volumes:
-  lirdle_sqlite_data:
+  lirdle_pg_data:
