@@ -4,7 +4,7 @@ import { db } from '@lirdle/db';
 
 /**
  * Handle the /settings command. Manages guild-level Lirdle settings via
- * direct DB access (bot and web share the same SQLite volume).
+ * direct DB access (bot and web share the same database).
  * @param {import('discord.js').Client} client
  * @param {import('discord.js').ChatInputCommandInteraction} interaction
  */

@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 model User {
@@ -45,7 +45,7 @@ model GuildConfig {
   activeMessageId     String?
   dashboardDate       String?
   dashboardLeaseOwner String?
-  dashboardLeaseUntil DateTime?
+  dashboardLeaseUntil DateTime? @db.Timestamptz(3)
 }
 
 model Session {
@@ -56,8 +56,8 @@ model Session {
   guesses     String
   tries       Int       @default(0)
   won         Boolean   @default(false)
-  completedAt DateTime  @default(now())
-  updatedAt   DateTime  @default(now())      @updatedAt
+  completedAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
 
   user      User      @relation(fields: [userId], references: [id])
   dailyWord DailyWord @relation(fields: [date], references: [date])
