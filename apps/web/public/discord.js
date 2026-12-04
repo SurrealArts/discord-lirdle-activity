@@ -358,8 +358,8 @@ function renderStatsHistory(data) {
       const resultText = s.won
         ? `&#x2705; Won in ${s.tries}`
         : `&#x274C; Unfinished (${s.tries} tries)`;
-      return `<button type="button" class="history-entry" data-date="${s.date}">
-        <span class="entry-date">${s.date}</span>
+      return `<button type="button" class="history-entry" data-date="${escapeHtml(s.date)}">
+        <span class="entry-date">${escapeHtml(s.date)}</span>
         <span class="entry-result ${wonClass}">${resultText}</span>
       </button>`;
     })
@@ -367,19 +367,42 @@ function renderStatsHistory(data) {
 }
 
 /**
- * Load one past game and show it in the detail panel.
+ * Load one past game and show it in the detail panel. Network and payload
+ * failures are reported in the panel instead of escaping to the click handler.
  * @param {string} date - The game's UTC date as YYYY-MM-DD
+ * @returns {Promise<void>}
  */
 async function openHistoryDetail(date) {
   const index = currentHistory.findIndex((s) => s.date === date);
   if (index === -1) return;
   currentDetailIndex = index;
-  const res = await fetch(`/api/user/session?date=${encodeURIComponent(date)}`, {
-    headers: authHeaders(),
-  });
-  if (!res.ok) return;
-  const { session } = await res.json();
-  renderHistoryDetail(session);
+  try {
+    const res = await fetch(`/api/user/session?date=${encodeURIComponent(date)}`, {
+      headers: authHeaders(),
+    });
+    if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
+    const { session } = await res.json();
+    if (!session) throw new Error('Response had no session');
+    renderHistoryDetail(session);
+  } catch (err) {
+    console.warn('Could not load past game:', err);
+    renderHistoryDetailError(date);
+  }
+}
+
+/**
+ * Replace the detail panel with a short failure notice.
+ * @param {string} date - The game's UTC date as YYYY-MM-DD
+ */
+function renderHistoryDetailError(date) {
+  const detail = document.getElementById('myStatsDetail');
+  if (!detail) return;
+  detail.innerHTML = `
+    <div class="history-detail-head">
+      <strong>${escapeHtml(date)}</strong>
+      <span>Could not load this game.</span>
+    </div>`;
+  detail.classList.remove('hidden');
 }
 
 /**
