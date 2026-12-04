@@ -25,6 +25,11 @@ export function computeDashboardLayout(playerCount) {
   const count = Math.max(1, playerCount);
   let best = null;
   for (let cols = 1; cols <= count; cols++) {
+    // The width budget shrinks as cols grows and scale is the min() of the width
+    // and height budgets, so once it alone is worse than the best scale so far,
+    // no later grid can win or tie. This keeps large player counts cheap.
+    if (best && CONTENT_WIDTH / cols / TILE_BASE_WIDTH < best.scale - EPSILON) break;
+
     const rows = Math.ceil(count / cols);
     const scale = Math.min(
       CONTENT_WIDTH / cols / TILE_BASE_WIDTH,
