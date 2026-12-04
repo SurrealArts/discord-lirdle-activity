@@ -1,4 +1,5 @@
 import { WORDS } from '../public/words.js';
+import { getDateNumberForUtcDateString, getYesterdayUtcDateString } from '../public/dates.js';
 
 export function xmur3(str) {
   for (var i = 0, h = 1779033703 ^ str.length; i < str.length; i++) {
@@ -39,6 +40,28 @@ export function getUniqueWordForUser(userSeed, dateNumber) {
 
   const safeIndex = dateNumber % WORDS.length;
   return WORDS[indices[safeIndex]];
+}
+
+/**
+ * Returns the user's target word for a UTC calendar date.
+ * @param {string} userSeed - The UUID seed from the database User model
+ * @param {string} dateStr - UTC calendar date in YYYY-MM-DD format
+ * @returns {string} The target word
+ * @throws {TypeError} If dateStr is not a valid UTC calendar date
+ */
+export function getWordForUserOnUtcDate(userSeed, dateStr) {
+  return getUniqueWordForUser(userSeed, getDateNumberForUtcDateString(dateStr));
+}
+
+/**
+ * Returns the user's target word for the previous UTC calendar day.
+ * @param {string} userSeed - The UUID seed from the database User model
+ * @param {Date} [now] - Reference date (default: now)
+ * @returns {{ date: string, word: string }} The yesterday date and its word
+ */
+export function getYesterdayWordForUser(userSeed, now = new Date()) {
+  const date = getYesterdayUtcDateString(now);
+  return { date, word: getWordForUserOnUtcDate(userSeed, date) };
 }
 
 export function evaluateTrueScore(targetWord, guess) {

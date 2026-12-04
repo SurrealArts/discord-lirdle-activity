@@ -25,7 +25,6 @@ function initialize() {
   model = new Model(view);
   view.setModel(model);
   model.initialize();
-  view.setModelContinue();
   let gameFinished = false;
   model.doneFunc = () => {
     gameFinished = true;
@@ -95,28 +94,6 @@ function initialize() {
       clearMarkersButton.disabled = true;
     }
     model.clearMarkersButton = clearMarkersButton;
-  } else {
-    view.showStats();
-  }
-  // Always set up the stats buttons
-  const statsDiv = document.querySelector('div#statistics');
-  if (statsDiv) {
-    const closeButton = statsDiv.querySelector('div#closeRow button#closeStats');
-    closeButton.addEventListener('click', () => {
-      statsDiv.classList.add('hidden');
-    });
-    const shareButton = statsDiv.querySelector('div#closeRow button#shareStats');
-    shareButton.addEventListener('click', () => {
-      const statsBody = statsDiv.querySelector('div#statsBody');
-      if (statsBody) {
-        const shareText = statsBody.textContent;
-        try {
-          copyTextToClipboard(shareText);
-        } catch (err) {
-          console.log(`Trying to share failed: ${err}`);
-        }
-      }
-    });
   }
   const hintsButton = document.querySelector('div#hintsBlock input#toggle-hints');
   if (hintsButton) {
@@ -135,18 +112,6 @@ function initialize() {
       button.labels[0].textContent = `Showing # possibilities is ${checked ? 'on' : 'off'}`;
       model.updateShowNumLeftStatus(checked);
       view.showOrHideNumLeft(checked);
-    });
-  }
-
-  const shareResultsBtn = document.getElementById('shareResults');
-  if (shareResultsBtn) {
-    shareResultsBtn.addEventListener('click', () => {
-      const shareText = model.getShareText();
-      try {
-        copyTextToClipboard(shareText);
-      } catch (err) {
-        console.log(`Trying to share failed: ${err}`);
-      }
     });
   }
   // document.getElementById('theme-select').addEventListener('input', (e) => {
@@ -171,46 +136,6 @@ function initialize() {
 window.startLirdle = function () {
   initialize();
 };
-
-function fallbackCopyTextToClipboard(text) {
-  const textArea = document.createElement('textarea');
-  textArea.value = text;
-
-  // Avoid scrolling to bottom
-  textArea.style.top = '0';
-  textArea.style.left = '0';
-  textArea.style.position = 'fixed';
-
-  document.body.appendChild(textArea);
-  textArea.focus();
-  textArea.select();
-
-  try {
-    const successful = document.execCommand('copy');
-    const msg = successful ? 'successful' : 'unsuccessful';
-    console.log('Fallback: Copying text command was ' + msg);
-  } catch (err) {
-    console.error('Fallback: Oops, unable to copy', err);
-  }
-
-  document.body.removeChild(textArea);
-}
-
-function copyTextToClipboard(text) {
-  if (!navigator.clipboard) {
-    fallbackCopyTextToClipboard(text);
-    return;
-  }
-  navigator.clipboard.writeText(text).then(
-    function () {
-      console.log('navigator.clipboard.writeText worked');
-    },
-    function (err) {
-      console.error(`navigator.clipboard.writeText failed: ${err}`);
-      fallbackCopyTextToClipboard(text);
-    },
-  );
-}
 
 function alreadyPlayedToday() {
   const saveableState = localStorage.getItem('saveableState');

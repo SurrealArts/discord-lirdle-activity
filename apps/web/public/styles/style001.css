@@ -98,6 +98,20 @@ header .subtitle {
 header #myStatsToggle {
   margin-top: 10px;
 }
+.yesterday-word {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 4px 0 10px;
+}
+.my-stats-yesterday {
+  margin: 6px 0 8px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--orange);
+  background: rgba(245, 158, 11, 0.08);
+  font-size: 0.8rem;
+  color: var(--text);
+}
 
 /* -- Result bar ------------------------------------------------------ */
 h2.collapsible.hidden {
@@ -455,8 +469,18 @@ div#matchingWords textarea {
 #myStatsList .history-entry {
   display: flex;
   justify-content: space-between;
-  padding: 3px 4px;
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  border: 0;
   border-bottom: 1px solid var(--border);
+  padding: 3px 4px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#myStatsList .history-entry:hover {
+  background: rgba(245, 158, 11, 0.1);
 }
 #myStatsList .history-entry:last-child {
   border-bottom: none;
@@ -475,43 +499,56 @@ div#matchingWords textarea {
   color: var(--red);
 }
 
-/* -- End-of-Game Statistics ------------------------------------------ */
-div#statistics {
-  border: 2px dashed var(--orange);
-  border-radius: 8px;
-  padding: 8px 12px;
-  margin: 12px auto 0;
-  max-width: 30em;
-  background: var(--surface);
+.my-stats-detail {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
-div#statistics.hidden {
+.my-stats-detail.hidden {
   display: none;
 }
-div#statistics h3 {
-  text-align: left;
-  font-size: 0.82rem;
-  margin: 0 0 4px;
-  color: var(--white);
+.history-detail-head,
+.history-detail-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
 }
-div#statistics button#shareStats {
-  float: left;
-  background: transparent;
-  color: var(--green);
-  border: 1px solid var(--green);
-  border-radius: 4px;
-  padding: 3px 10px;
-  font-size: 0.78rem;
-  cursor: pointer;
-}
-div#statistics button#closeStats {
-  float: right;
-  background: transparent;
+.history-detail-word {
+  margin: 4px 0;
   color: var(--muted);
-  border: 1px solid var(--border);
+}
+.history-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 6px 0;
+}
+.history-row {
+  display: flex;
+  gap: 3px;
+}
+.history-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 3px;
+  color: var(--white);
+  font-weight: bold;
+  text-transform: uppercase;
+}
+.history-detail-nav button {
+  background: transparent;
+  color: var(--orange);
+  border: 1px solid var(--orange);
   border-radius: 4px;
-  padding: 3px 10px;
-  font-size: 0.78rem;
+  padding: 2px 8px;
   cursor: pointer;
+}
+.history-detail-nav button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 /* -- Daily Info + Testimonial ---------------------------------------- */
@@ -683,10 +720,6 @@ span.numLeftHeading.hidden {
     top: auto;
   }
   #myStatsPanel {
-    grid-column: 2;
-    grid-row: 6;
-  }
-  #statistics {
     grid-column: 2;
     grid-row: 6;
   }

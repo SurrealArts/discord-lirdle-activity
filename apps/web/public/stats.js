@@ -92,45 +92,4 @@ Stats.prototype = {
   addFiveGreenFakeOut() {
     this.numFiveGreenFakeOuts += 1;
   },
-  /**
-   * Generate an HTML summary of all stats for display.
-   * @returns {string} HTML string with stats lines joined by <br> tags
-   */
-  getStatsSummary() {
-    const lines = ['<h3>Current Stats</h3>'];
-    if (this.totalFinishedGames > 0) {
-      lines.push(`Games finished: ${this.totalFinishedGames}`);
-      lines.push(
-        `Average #tries: ${this.round2(this.totalFinishedGuesses / this.totalFinishedGames)}`,
-      );
-      lines.push(`Fewest tries needed: ${this.lowestScore}`);
-      lines.push(`Most tries needed: ${this.highestScore}`);
-      if (this.numFiveGreenFakeOuts > 0) {
-        lines.push(`Number of Five-Green Fake-Outs: ${this.numFiveGreenFakeOuts}`);
-      }
-    } else {
-      lines.push(`No games finished yet`);
-    }
-    lines.push('<hr>');
-    if (this.totalUnfinishedGames > 0) {
-      lines.push(`Games you forgot to finish: ${this.totalUnfinishedGames}`);
-      lines.push(
-        `Average #tries before stopping: ${this.round2(this.totalUnfinishedGuesses / this.totalUnfinishedGames)}`,
-      );
-    } else {
-      lines.push(`Congratulations! You've gotten them all so far!`);
-    }
-    lines.push('');
-    lines.push('<hr>');
-    lines.push('Stats are now from mid-July, 2023');
-    return lines.join(' <br> \n');
-  },
-  /**
-   * Round a number to 2 decimal places, unless it's already an integer.
-   * @param {number} n - Number to round
-   * @returns {number} Rounded value
-   */
-  round2(n) {
-    return Math.floor(n) === n ? n : Math.round(n * 100) / 100;
-  },
 };

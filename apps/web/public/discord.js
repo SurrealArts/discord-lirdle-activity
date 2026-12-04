@@ -1,8 +1,12 @@
 import { DiscordSDK } from './vendor/discord-sdk.js';
+import { formatYesterdayLine } from './statsFormat.js';
+import { getDateNumberForUtcDateString } from './dates.js';
 
 let discordSdk;
 let discordUser = null;
 let discordAccessToken = null;
+let currentHistory = [];
+let currentDetailIndex = -1;
 
 /**
  * Remember the OAuth access token and expose it so the game model can send
@@ -17,6 +21,33 @@ function setAccessToken(token) {
 /** Authorization header for backend API calls that require the token. */
 function authHeaders() {
   return discordAccessToken ? { Authorization: `Bearer ${discordAccessToken}` } : {};
+}
+
+/**
+ * Fetch the signed-in player's own word for yesterday.
+ * @returns {Promise<{ date: string, word: string | null } | null>} The payload, or null when unavailable
+ */
+async function fetchYesterdayWord() {
+  try {
+    const res = await fetch('/api/user/yesterday', { headers: authHeaders() });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) {
+    console.warn('Could not load yesterday word:', err);
+    return null;
+  }
+}
+
+/**
+ * Reveal the yesterday line. A player with no word keeps the line hidden.
+ * @param {{ word: string | null } | null} data - Payload from the yesterday endpoint
+ */
+function renderYesterdayWord(data) {
+  const line = document.getElementById('yesterdaysWord');
+  const value = document.getElementById('theAnswer');
+  if (!line || !value || !data || !data.word) return;
+  value.textContent = data.word;
+  line.classList.remove('hidden');
 }
 
 const DASHBOARD_REQUEST_INTERVAL_MS = 30_000;
@@ -194,6 +225,7 @@ async function setupDiscord() {
   } finally {
     if (window.startLirdle) window.startLirdle();
 
+    renderYesterdayWord(await fetchYesterdayWord());
     setupMyStatsPanel();
   }
 }
@@ -248,6 +280,27 @@ async function fetchUserStats(userId, sortBy = 'date', order = 'desc') {
   }
 }
 
+/**
+ * Fetch yesterday's word together with that day's global aggregates.
+ * @returns {Promise<{ wordData: { date: string, word: string | null }, dailyStats: { started: number, finished: number, average: number } } | null>} The pair, or null when the word is unavailable
+ */
+async function fetchYesterdaySection() {
+  try {
+    const wordRes = await fetch('/api/user/yesterday', { headers: authHeaders() });
+    if (!wordRes.ok) return null;
+    const wordData = await wordRes.json();
+    const dayNumber = getDateNumberForUtcDateString(wordData.date) - 20230218;
+    const statsRes = await fetch(`/stats/day${String(dayNumber).padStart(4, '0')}.json`);
+    const dailyStats = statsRes.ok
+      ? await statsRes.json()
+      : { started: 0, finished: 0, average: 0 };
+    return { wordData, dailyStats };
+  } catch (err) {
+    console.warn('Could not load yesterday stats:', err);
+    return null;
+  }
+}
+
 function renderStatsSummary(data) {
   const body = document.getElementById('myStatsBody');
   if (!body) return;
@@ -286,23 +339,127 @@ function renderStatsHistory(data) {
   const list = document.getElementById('myStatsList');
   if (!list) return;
 
-  if (!data || !data.sessions || data.sessions.length === 0) {
+  currentHistory = data?.sessions ?? [];
+  currentDetailIndex = -1;
+
+  list.onclick = (event) => {
+    const button = event.target.closest('button.history-entry');
+    if (button) openHistoryDetail(button.dataset.date);
+  };
+
+  if (currentHistory.length === 0) {
     list.innerHTML = '<div class="my-stats-loading">No games found.</div>';
     return;
   }
 
-  list.innerHTML = data.sessions
+  list.innerHTML = currentHistory
     .map((s) => {
       const wonClass = s.won ? 'won' : 'lost';
       const resultText = s.won
         ? `&#x2705; Won in ${s.tries}`
         : `&#x274C; Unfinished (${s.tries} tries)`;
-      return `<div class="history-entry">
-        <span class="entry-date">${s.date}</span>
+      return `<button type="button" class="history-entry" data-date="${escapeHtml(s.date)}">
+        <span class="entry-date">${escapeHtml(s.date)}</span>
         <span class="entry-result ${wonClass}">${resultText}</span>
-      </div>`;
+      </button>`;
     })
     .join('');
+}
+
+/**
+ * Load one past game and show it in the detail panel. Network and payload
+ * failures are reported in the panel instead of escaping to the click handler.
+ * @param {string} date - The game's UTC date as YYYY-MM-DD
+ * @returns {Promise<void>}
+ */
+async function openHistoryDetail(date) {
+  const index = currentHistory.findIndex((s) => s.date === date);
+  if (index === -1) return;
+  currentDetailIndex = index;
+  try {
+    const res = await fetch(`/api/user/session?date=${encodeURIComponent(date)}`, {
+      headers: authHeaders(),
+    });
+    if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
+    const { session } = await res.json();
+    if (!session) throw new Error('Response had no session');
+    renderHistoryDetail(session);
+  } catch (err) {
+    console.warn('Could not load past game:', err);
+    renderHistoryDetailError(date);
+  }
+}
+
+/**
+ * Replace the detail panel with a short failure notice.
+ * @param {string} date - The game's UTC date as YYYY-MM-DD
+ */
+function renderHistoryDetailError(date) {
+  const detail = document.getElementById('myStatsDetail');
+  if (!detail) return;
+  detail.innerHTML = `
+    <div class="history-detail-head">
+      <strong>${escapeHtml(date)}</strong>
+      <span>Could not load this game.</span>
+    </div>`;
+  detail.classList.remove('hidden');
+}
+
+/**
+ * Escape a value before inserting it into an HTML string.
+ * @param {unknown} value - Value to escape
+ * @returns {string} HTML-safe text
+ */
+function escapeHtml(value) {
+  return String(value).replace(
+    /[&<>"']/g,
+    (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
+  );
+}
+
+/**
+ * Render a read-only board for one past game, with older/newer navigation over
+ * the currently rendered history order.
+ * @param {{ date: string, won: boolean, tries: number, targetWord: string | null, guesses: object }} session - Past session payload
+ */
+function renderHistoryDetail(session) {
+  const detail = document.getElementById('myStatsDetail');
+  if (!detail) return;
+  const state = session.guesses || {};
+  const guesses = Array.isArray(state.guessWords) ? state.guessWords : [];
+  const scores = Array.isArray(state.scores) ? state.scores : [];
+  const rows = guesses
+    .map((word, i) => {
+      const boxes = Array.from(String(word))
+        .map((letter, j) => {
+          const score = scores[i]?.[j] ?? 0;
+          const color = ['grey', 'yellow', 'green'][score] || 'grey';
+          return `<span class="history-box filled-box background-${color}">${escapeHtml(letter)}</span>`;
+        })
+        .join('');
+      return `<div class="history-row">${boxes}</div>`;
+    })
+    .join('');
+  const prev = currentDetailIndex > 0;
+  const next = currentDetailIndex < currentHistory.length - 1;
+  detail.innerHTML = `
+    <div class="history-detail-head">
+      <strong>${escapeHtml(session.date)}</strong>
+      <span>${session.won ? `Won in ${Number(session.tries) || 0}` : `Unfinished (${Number(session.tries) || 0} tries)`}</span>
+    </div>
+    <div class="history-detail-word">Word: <strong>${escapeHtml(session.targetWord || '—')}</strong></div>
+    <div class="history-grid">${rows || '<span class="my-stats-loading">No guesses recorded.</span>'}</div>
+    <div class="history-detail-nav">
+      <button type="button" data-step="-1" ${prev ? '' : 'disabled'}>← Older</button>
+      <button type="button" data-step="1" ${next ? '' : 'disabled'}>Newer →</button>
+    </div>`;
+  detail.classList.remove('hidden');
+  detail.querySelectorAll('button[data-step]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const nextIndex = currentDetailIndex + Number(button.dataset.step);
+      if (currentHistory[nextIndex]) openHistoryDetail(currentHistory[nextIndex].date);
+    });
+  });
 }
 
 async function refreshMyStats() {
@@ -313,9 +470,19 @@ async function refreshMyStats() {
   if (body && !body.querySelector('.stat-grid')) {
     body.innerHTML = '<div class="my-stats-loading">Loading your stats...</div>';
   }
-  const data = await fetchUserStats(window.DISCORD_USER_ID, sortBy);
+  const [data, yesterday] = await Promise.all([
+    fetchUserStats(window.DISCORD_USER_ID, sortBy),
+    fetchYesterdaySection(),
+  ]);
   renderStatsSummary(data);
   renderStatsHistory(data);
+
+  const section = document.getElementById('myStatsYesterday');
+  if (section) {
+    section.textContent = yesterday
+      ? formatYesterdayLine(yesterday.wordData, yesterday.dailyStats)
+      : 'Yesterday’s stats are unavailable.';
+  }
 }
 
 function setupMyStatsPanel() {
