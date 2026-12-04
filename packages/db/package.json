@@ -12,7 +12,8 @@
   },
   "scripts": {
     "test": "node --test",
-    "db:migrate": "prisma migrate deploy"
+    "db:migrate": "prisma migrate deploy",
+    "verify:migration": "node scripts/verify-migration.js"
   },
   "keywords": [],
   "author": "",
