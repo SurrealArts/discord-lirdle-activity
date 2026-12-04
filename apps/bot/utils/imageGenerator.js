@@ -201,7 +201,7 @@ export async function generateGridDashboard(players, title) {
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 24px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(title, width / 2, padding + titleHeight - 10);
+  ctx.fillText(title, width / 2, padding + titleHeight - 10, width - padding * 2);
 
   // Nobody has played yet: say so on the board instead of leaving it blank.
   if (players.length === 0) {
