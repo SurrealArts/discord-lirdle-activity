@@ -3,3 +3,4 @@ pnpm-lock.yaml
 apps/web/public/vendor
 *.min.js
 *.min.css
+notes
