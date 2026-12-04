@@ -10,7 +10,7 @@
     "dev:web": "pnpm --filter @lirdle/web run dev",
     "dev": "pnpm --parallel --filter @lirdle/* run dev",
     "force-reset-db": "pnpm --filter @lirdle/db exec prisma db push --force-reset && pnpm --filter @lirdle/db exec prisma generate",
-    "test": "pnpm --filter @lirdle/bot run test",
+    "test": "pnpm --filter @lirdle/bot run test --",
     "prettier-write": "prettier --write .",
     "lint": "prettier --check . && eslint .",
     "version:bump": "node scripts/bump-version.js",
