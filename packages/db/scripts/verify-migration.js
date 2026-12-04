@@ -156,7 +156,7 @@ async function main() {
       ok =
         check(
           label,
-          Number(local) === rows[0].count,
+          Number(local) === Number(rows[0].count),
           `sqlite ${local} != postgres ${rows[0].count}`,
         ) && ok;
     }

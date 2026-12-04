@@ -13,7 +13,8 @@
   "scripts": {
     "test": "node --test",
     "db:migrate": "prisma migrate deploy",
-    "verify:migration": "node scripts/verify-migration.js"
+    "verify:migration": "node scripts/verify-migration.js",
+    "test:integration": "node --test test/postgres.integration.test.js"
   },
   "keywords": [],
   "author": "",
