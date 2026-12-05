@@ -53,6 +53,10 @@
       ><br />
       <button id="closeMatchingWords" type="button">Close</button>
     </div>
+    <div id="todaysStats" class="summary hidden">
+      Today's stats so far: <span id="todaysPctFinishedSoFar"></span> finished, avg tries:
+      <span id="todaysAvgSoFar"></span>.
+    </div>
     <div id="keyboard-cont">
       <div id="dupWord" class="wordProblemPrompt hidden">
         <span>You already tried "</span><span id="dupWordContents"></span><span>"</span>
@@ -157,10 +161,6 @@
           <div id="myStatsDetail" class="my-stats-detail hidden"></div>
         </div>
       </div>
-    </div>
-    <div id="todaysStats" class="summary hidden">
-      Today's stats so far: <span id="todaysPctFinishedSoFar"></span> finished, avg tries:
-      <span id="todaysAvgSoFar"></span>.
     </div>
     <div id="tofw" class="tofw hidden" style="display: none">
       <span id="tofw-heading">Testimonial of the Week: &ldquo;</span>

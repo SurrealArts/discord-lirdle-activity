@@ -350,6 +350,26 @@ function renderStatsSummary(data) {
   ].join('\n');
 }
 
+/**
+ * True when a session date is the current UTC day. Sessions are stored by UTC
+ * date, so an unfinished game only counts as forgotten once that day is over.
+ * @param {string} date - Session date as YYYY-MM-DD
+ * @returns {boolean} Whether the date is today
+ */
+function isCurrentDay(date) {
+  return String(date) === new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * Status label for a session that was not won: still in progress today,
+ * otherwise abandoned.
+ * @param {string} date - Session date as YYYY-MM-DD
+ * @returns {string} 'Ongoing' or 'Unfinished'
+ */
+function unfinishedLabel(date) {
+  return isCurrentDay(date) ? 'Ongoing' : 'Unfinished';
+}
+
 function renderStatsHistory(data) {
   const list = document.getElementById('myStatsList');
   if (!list) return;
@@ -372,7 +392,9 @@ function renderStatsHistory(data) {
       const wonClass = s.won ? 'won' : 'lost';
       const resultText = s.won
         ? `&#x2705; Won in ${s.tries}`
-        : `&#x274C; Unfinished (${s.tries} tries)`;
+        : isCurrentDay(s.date)
+          ? `&#x23F3; Ongoing (${s.tries} tries)`
+          : `&#x274C; Unfinished (${s.tries} tries)`;
       return `<button type="button" class="history-entry" data-date="${escapeHtml(s.date)}">
         <span class="entry-date">${escapeHtml(s.date)}</span>
         <span class="entry-result ${wonClass}">${resultText}</span>
@@ -460,7 +482,7 @@ function renderHistoryDetail(session) {
   detail.innerHTML = `
     <div class="history-detail-head">
       <strong>${escapeHtml(session.date)}</strong>
-      <span>${session.won ? `Won in ${Number(session.tries) || 0}` : `Unfinished (${Number(session.tries) || 0} tries)`}</span>
+      <span>${session.won ? `Won in ${Number(session.tries) || 0}` : `${unfinishedLabel(session.date)} (${Number(session.tries) || 0} tries)`}</span>
     </div>
     <div class="history-detail-word">Word: <strong>${escapeHtml(session.targetWord || '—')}</strong></div>
     <div class="history-grid">${rows || '<span class="my-stats-loading">No guesses recorded.</span>'}</div>
