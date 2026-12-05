@@ -24,8 +24,6 @@ const VERSIONED_FILES = [
 ];
 const README_FILE = 'README.md';
 const ENV_EXAMPLE_FILE = '.env.example';
-const COMPOSE_FILE = 'docker-compose.yml';
-const COMPOSE_IMAGE = /(ghcr\.io\/surrealarts\/discord-lirdle-activity:)[A-Za-z0-9._-]+/g;
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
 
 const read = (relativePath) => readFileSync(path.join(repoRoot, relativePath), 'utf8');
@@ -98,13 +96,10 @@ try {
   }
   tryUpdate(README_FILE, /version-\d+\.\d+\.\d+-blue/, `version-${version}-blue`);
   tryUpdate(ENV_EXAMPLE_FILE, /^VERSION=.*$/m, `VERSION=${version}`);
-  // The compose file pins the release, so it has to move with the version.
-  // A function avoids `$1`+version turning into the `$11` backreference.
-  tryUpdate(COMPOSE_FILE, COMPOSE_IMAGE, (match, prefix) => `${prefix}${version}`);
 
   console.log(`Bumped ${current} -> ${version}`);
   console.log(`  updated: ${VERSIONED_FILES.join(', ')}`);
-  console.log(`  updated when present: ${README_FILE}, ${ENV_EXAMPLE_FILE}, ${COMPOSE_FILE}`);
+  console.log(`  updated when present: ${README_FILE}, ${ENV_EXAMPLE_FILE}`);
   console.log('');
   console.log('Next steps:');
   console.log(`  git add -A && git commit -m "chore: release v${version}"`);
