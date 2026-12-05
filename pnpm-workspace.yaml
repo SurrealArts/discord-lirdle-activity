@@ -3,6 +3,7 @@ packages:
   - 'packages/*'
 allowBuilds:
   '@prisma/engines': true
+  # Optional peer of the Prisma CLI; its postinstall must stay approved.
   better-sqlite3: true
   canvas: true
   cloudflared: true

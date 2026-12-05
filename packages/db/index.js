@@ -1,21 +1,17 @@
 import pkg from '@prisma/client';
 const { PrismaClient } = pkg;
 
-import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { resolveDatabaseUrl } from './connection.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const dbUrl = process.env.DATABASE_URL || `file:${path.join(__dirname, 'dev.db')}`;
-
-const adapter = new PrismaBetterSqlite3({ url: dbUrl });
+const adapter = new PrismaPg({
+  connectionString: resolveDatabaseUrl(process.env.DATABASE_URL),
+});
 
 /**
- * Prisma client instance connected to the SQLite database.
- * Uses better-sqlite3 adapter via @prisma/adapter-better-sqlite3.
- * Connection URL defaults to a local dev.db file relative to this package.
+ * Prisma client instance connected to PostgreSQL through @prisma/adapter-pg.
+ * DATABASE_URL must be a postgresql:// or postgres:// URL; there is no SQLite
+ * fallback, so a missing value fails at import time.
  * @type {import('@prisma/client').PrismaClient}
  */
 export const db = new PrismaClient({

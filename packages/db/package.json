@@ -7,21 +7,26 @@
   "exports": {
     ".": "./index.js",
     "./leaderboard.js": "./leaderboard.js",
-    "./stats.js": "./stats.js"
+    "./stats.js": "./stats.js",
+    "./connection.js": "./connection.js"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test",
+    "db:migrate": "prisma migrate deploy",
+    "verify:migration": "node scripts/verify-migration.js",
+    "test:integration": "node --test test/postgres.integration.test.js"
   },
   "keywords": [],
   "author": "",
   "license": "MIT",
   "packageManager": "pnpm@10.33.0",
   "devDependencies": {
+    "dotenv-flow": "^4.1.0",
     "prisma": "^7.9.0"
   },
   "dependencies": {
-    "@prisma/adapter-better-sqlite3": "^7.9.0",
+    "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.9.0",
-    "better-sqlite3": "^13.0.1"
+    "pg": "^8.23.1"
   }
 }

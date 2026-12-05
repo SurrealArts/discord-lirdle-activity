@@ -4,4 +4,5 @@ node_modules
 *.db-journal
 dev.db
 notes/
+docs/
 docker-compose.override.yml

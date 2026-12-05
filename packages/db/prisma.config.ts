@@ -1,5 +1,12 @@
 import { defineConfig } from 'prisma/config';
+import dotenvFlow from 'dotenv-flow';
+import path from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+dotenvFlow.config({ path: repoRoot });
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
@@ -7,8 +14,7 @@ export default defineConfig({
     path: 'prisma/migrations',
   },
   datasource: {
-    url: process.env.DATABASE_URL || 'file:dev.db', // Default to non-containerized development
-    // url: 'file:../../dev.db', // For non-containerized development
-    // url: 'file:/app/packages/db/dev.db', // Docker
+    // Placeholder only so `prisma generate` can run without a database.
+    url: process.env.DATABASE_URL || 'postgresql://build:build@localhost:5432/lirdle',
   },
 });
