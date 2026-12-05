@@ -1,6 +1,7 @@
 import '../../config.js';
 import express from 'express';
 import cors from 'cors';
+import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { readFile } from 'fs/promises';
 import { fileURLToPath } from 'url';
@@ -40,11 +41,26 @@ const { version: APP_VERSION } = JSON.parse(
 );
 
 /**
+ * Every page and asset request reads a file, so a per-IP cap keeps a flood from
+ * turning into unbounded disk I/O. The window is wide enough for one page load
+ * (index.html plus its scripts and styles) many times over, while still
+ * limiting how fast a client can ask for files.
+ */
+const assetLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: 'Too many requests, please try again later.',
+});
+
+/**
  * Serve the page and its local JS/CSS with the running version stamped in.
  * Asset URLs carry `?v=<version>`, so a release always fetches fresh files: a
  * stylesheet cached for hours used to leave players on the old UI after a
  * deploy. HTML/CSS/JS are also marked no-cache so they revalidate every load.
  */
+app.use(assetLimiter);
 app.use((req, res, next) => {
   const isPage = req.path === '/' || req.path === '/index.html';
   if (!isPage && !/\.(?:js|css)$/.test(req.path)) return next();

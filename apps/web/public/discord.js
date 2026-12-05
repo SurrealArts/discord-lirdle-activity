@@ -389,15 +389,16 @@ function renderStatsHistory(data) {
 
   list.innerHTML = currentHistory
     .map((s) => {
-      const wonClass = s.won ? 'won' : 'lost';
+      const ongoing = !s.won && isCurrentDay(s.date);
+      const resultClass = s.won ? 'won' : ongoing ? 'ongoing' : 'lost';
       const resultText = s.won
         ? `&#x2705; Won in ${s.tries}`
-        : isCurrentDay(s.date)
+        : ongoing
           ? `&#x23F3; Ongoing (${s.tries} tries)`
           : `&#x274C; Unfinished (${s.tries} tries)`;
       return `<button type="button" class="history-entry" data-date="${escapeHtml(s.date)}">
         <span class="entry-date">${escapeHtml(s.date)}</span>
-        <span class="entry-result ${wonClass}">${resultText}</span>
+        <span class="entry-result ${resultClass}">${resultText}</span>
       </button>`;
     })
     .join('');

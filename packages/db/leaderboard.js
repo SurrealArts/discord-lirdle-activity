@@ -173,10 +173,16 @@ export async function getLeaderboard(guildId, period, dateStr) {
 
   const sessions = await db.session.findMany({
     where,
-    select: { userId: true, won: true, tries: true },
+    select: { userId: true, won: true, tries: true, date: true },
   });
 
-  const aggMap = aggregateUserStats(sessions);
+  // Today's game is still open, so an unsolved session for today is not a loss
+  // (or a played game) on the board until the day is over. Solved sessions
+  // still count right away.
+  const today = getTodayDateString();
+  const counted = sessions.filter((s) => s.won || s.date !== today);
+
+  const aggMap = aggregateUserStats(counted);
 
   return Object.entries(aggMap)
     .map(([userId, stats]) => ({ userId, ...stats }))
@@ -199,16 +205,20 @@ export async function getUserStats(userId, sortBy = 'date', order = 'desc', limi
     select: { date: true, won: true, tries: true },
   });
 
-  // Compute aggregate — uses denormalized tries, no JSON parsing
-  const finished = sessions.filter((s) => s.won);
-  const unfinished = sessions.filter((s) => !s.won);
+  // Compute aggregate — uses denormalized tries, no JSON parsing.
+  // Today's unsolved session stays "Ongoing" in the history, so it is left out
+  // of the totals instead of counting as a forgotten game.
+  const today = getTodayDateString();
+  const counted = sessions.filter((s) => s.won || s.date !== today);
+  const finished = counted.filter((s) => s.won);
+  const unfinished = counted.filter((s) => !s.won);
   const totalFinished = finished.length;
   const totalFinishedTries = finished.reduce((sum, s) => sum + s.tries, 0);
   const totalUnfinished = unfinished.length;
   const totalUnfinishedTries = unfinished.reduce((sum, s) => sum + s.tries, 0);
 
   const stats = {
-    gamesPlayed: sessions.length,
+    gamesPlayed: counted.length,
     wins: totalFinished,
     gamesForgot: totalUnfinished,
     avgTries: totalFinished > 0 ? totalFinishedTries / totalFinished : 0,

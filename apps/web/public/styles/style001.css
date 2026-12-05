@@ -504,6 +504,9 @@ div#matchingWords textarea {
 #myStatsList .history-entry .entry-result.won {
   color: var(--green);
 }
+#myStatsList .history-entry .entry-result.ongoing {
+  color: #cbd0da;
+}
 #myStatsList .history-entry .entry-result.lost {
   color: var(--red);
 }
