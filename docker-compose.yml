@@ -15,9 +15,9 @@ services:
       retries: 10
 
   web:
-    image: ghcr.io/surrealarts/discord-lirdle-activity:latest
-    # Always re-check the registry on deploy: the published tag is mutable, so
-    # a cached :latest would otherwise keep the previous release running.
+    # Pinned release tag, not :latest — bump this on every release.
+    image: ghcr.io/surrealarts/discord-lirdle-activity:1.0.1
+    # Re-check the registry on deploy so a re-pushed tag is picked up.
     pull_policy: always
     restart: always
     command: pnpm -w run dev:web
@@ -32,7 +32,7 @@ services:
         condition: service_healthy
 
   bot:
-    image: ghcr.io/surrealarts/discord-lirdle-activity:latest
+    image: ghcr.io/surrealarts/discord-lirdle-activity:1.0.1
     pull_policy: always
     restart: always
     working_dir: /app/apps/bot
