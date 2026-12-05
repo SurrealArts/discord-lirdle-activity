@@ -15,10 +15,10 @@ services:
       retries: 10
 
   web:
-    # :latest only moves on a release tag (main pushes are published as
-    # sha-<commit>), so this tracks the newest release. pull_policy keeps a
-    # deploy, or the interval deploy timer, from reusing a cached image.
-    image: ghcr.io/surrealarts/discord-lirdle-activity:latest
+    # Pinned release tag; `pnpm version:bump` moves it with the release.
+    # pull_policy keeps a deploy, or the interval deploy timer, from reusing a
+    # cached image under the same tag.
+    image: ghcr.io/surrealarts/discord-lirdle-activity:1.0.3
     pull_policy: always
     restart: always
     command: pnpm -w run dev:web
@@ -33,7 +33,7 @@ services:
         condition: service_healthy
 
   bot:
-    image: ghcr.io/surrealarts/discord-lirdle-activity:latest
+    image: ghcr.io/surrealarts/discord-lirdle-activity:1.0.3
     pull_policy: always
     restart: always
     working_dir: /app/apps/bot
