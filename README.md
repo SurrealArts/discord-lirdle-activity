@@ -1,4 +1,4 @@
-![version](https://img.shields.io/badge/version-1.0.1-blue)
+![version](https://img.shields.io/badge/version-1.0.2-blue)
 
 # Lirdle: Discord Activity & Bot
 
