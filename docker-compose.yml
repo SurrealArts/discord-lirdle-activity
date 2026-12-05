@@ -16,6 +16,9 @@ services:
 
   web:
     image: ghcr.io/surrealarts/discord-lirdle-activity:latest
+    # Always re-check the registry on deploy: the published tag is mutable, so
+    # a cached :latest would otherwise keep the previous release running.
+    pull_policy: always
     restart: always
     command: pnpm -w run dev:web
     ports:
@@ -30,6 +33,7 @@ services:
 
   bot:
     image: ghcr.io/surrealarts/discord-lirdle-activity:latest
+    pull_policy: always
     restart: always
     working_dir: /app/apps/bot
     entrypoint: ['node', 'index.js']
