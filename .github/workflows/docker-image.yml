@@ -1,8 +1,12 @@
 name: Docker Image CI
 
+# Build the image on every push to main, and on release tags (vX.Y.Z) that point
+# at the matching "chore(release): X.Y.Z" commit. Tag builds publish the version
+# and major.minor as extra image tags so a deployment can pin a release.
 on:
   push:
     branches: ['main']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
     branches: ['main']
 
@@ -23,6 +27,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      # A tag is only a release when it names the version in package.json and
+      # points at the commit that bumped it.
+      - name: Verify release tag
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./package.json").version')"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match package.json version ${version}"
+            exit 1
+          fi
+          subject="$(git log -1 --format=%s)"
+          if [ "${subject}" != "chore(release): ${version}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} points at '${subject}', expected 'chore(release): ${version}'"
+            exit 1
+          fi
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -40,6 +61,8 @@ jobs:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=raw,value=latest
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v7
