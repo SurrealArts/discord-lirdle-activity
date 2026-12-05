@@ -17,6 +17,7 @@ import statsRoutes from './routes/stats.js';
 import usageRoutes from './routes/usage.js';
 import userRoutes from './routes/user.js';
 import activityLaunchRoutes from './routes/activity-launch.js';
+import { logRejectedRequest } from './middleware/requestLog.js';
 
 const { db } = await import('@lirdle/db');
 
@@ -70,6 +71,11 @@ sessionRoutes.setDependencies({ db, crypto });
 configRoutes.setDependencies({ CLIENT_ID, db });
 teaseRoutes.setDependencies({ __dirname });
 statsRoutes.setDependencies({ db });
+
+// Sign-in and guess failures are the two that players report, so their
+// rejections are logged rather than left to the browser console.
+app.use('/api/token', logRejectedRequest);
+app.use('/api/guess', logRejectedRequest);
 
 app.use('/', authRoutes);
 app.use('/', guessRoutes);
