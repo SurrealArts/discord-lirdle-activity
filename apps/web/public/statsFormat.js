@@ -21,9 +21,9 @@ export function formatDailyStats({ started = 0, finished = 0, average = 0 } = {}
 export function formatYesterdayLine(wordData, dailyStats) {
   const date = wordData?.date ?? '';
   if (!wordData?.word) return `No Lirdle played on ${date}.`;
-  if (!dailyStats?.started) return `Yesterday (${date}): ${wordData.word} — no games recorded.`;
+  if (!dailyStats?.started) return `Yesterday (${date}): ${wordData.word} | no games recorded.`;
   const { finishedPct, avgTries } = formatDailyStats(dailyStats);
-  return `Yesterday (${date}): ${wordData.word} — ${finishedPct} finished, avg ${avgTries} tries`;
+  return `Yesterday (${date}): ${wordData.word} | ${finishedPct} finished, avg ${avgTries} tries`;
 }
 
 /**

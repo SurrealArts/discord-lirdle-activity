@@ -43,7 +43,7 @@ test('yesterday line handles a recorded word with zero games', () => {
       { date: '2026-12-02', word: 'CRANE' },
       { started: 0, finished: 0, average: 0 },
     ),
-    'Yesterday (2026-12-02): CRANE — no games recorded.',
+    'Yesterday (2026-12-02): CRANE | no games recorded.',
   );
 });
 
@@ -53,7 +53,7 @@ test('split line isolates an uppercase word between the sentence parts', () => {
       { date: '2026-12-02', word: 'crane' },
       { started: 0, finished: 0, average: 0 },
     ),
-    { before: 'Yesterday (2026-12-02): ', word: 'CRANE', after: ' — no games recorded.' },
+    { before: 'Yesterday (2026-12-02): ', word: 'CRANE', after: ' | no games recorded.' },
   );
 });
 
@@ -70,6 +70,6 @@ test('yesterday line includes percent and average', () => {
       { date: '2026-12-02', word: 'CRANE' },
       { started: 4, finished: 3, average: 4.333 },
     ),
-    'Yesterday (2026-12-02): CRANE — 75% finished, avg 4.33 tries',
+    'Yesterday (2026-12-02): CRANE | 75% finished, avg 4.33 tries',
   );
 });

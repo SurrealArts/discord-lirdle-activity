@@ -274,6 +274,7 @@ async function fetchUserStats(userId, sortBy = 'date', order = 'desc') {
       `/api/user/history?userId=${userId}&sortBy=${sortBy}&order=${order}&limit=50`,
       { headers: authHeaders() },
     );
+    if (res.status === 401) return { unauthorized: true };
     if (!res.ok) return null;
     return await res.json();
   } catch (err) {
@@ -289,13 +290,19 @@ async function fetchUserStats(userId, sortBy = 'date', order = 'desc') {
 async function fetchYesterdaySection() {
   try {
     const wordRes = await fetch('/api/user/yesterday', { headers: authHeaders() });
+    if (wordRes.status === 401) return { unauthorized: true };
     if (!wordRes.ok) return null;
     const wordData = await wordRes.json();
     const dayNumber = getDateNumberForUtcDateString(wordData.date) - 20230218;
     const statsRes = await fetch(`/stats/day${String(dayNumber).padStart(4, '0')}.json`);
-    const dailyStats = statsRes.ok
-      ? await statsRes.json()
-      : { started: 0, finished: 0, average: 0 };
+    const raw = statsRes.ok ? await statsRes.json() : null;
+    // The daily stats file nests its average under finishedDetails; the
+    // formatter wants it flat, so read it here instead of losing it to 0.
+    const dailyStats = {
+      started: raw?.started ?? 0,
+      finished: raw?.finished ?? 0,
+      average: raw?.finishedDetails?.average ?? 0,
+    };
     return { wordData, dailyStats };
   } catch (err) {
     console.warn('Could not load yesterday stats:', err);
@@ -306,6 +313,12 @@ async function fetchYesterdaySection() {
 function renderStatsSummary(data) {
   const body = document.getElementById('myStatsBody');
   if (!body) return;
+
+  if (data?.unauthorized) {
+    body.innerHTML =
+      '<div class="my-stats-loading">Your Discord session expired. Reopen the activity to sign in again.</div>';
+    return;
+  }
 
   if (!data || !data.stats) {
     body.innerHTML = '<div class="my-stats-loading">Could not load stats.</div>';
@@ -465,10 +478,16 @@ function renderHistoryDetail(session) {
 }
 
 async function refreshMyStats() {
-  if (!window.DISCORD_USER_ID) return;
   const sortSelect = document.getElementById('myStatsSort');
   const sortBy = sortSelect ? sortSelect.value : 'date';
   const body = document.getElementById('myStatsBody');
+  if (!window.DISCORD_USER_ID) {
+    if (body) {
+      body.innerHTML =
+        '<div class="my-stats-loading">Not signed in to Discord yet. Reopen the activity to load your stats.</div>';
+    }
+    return;
+  }
   if (body && !body.querySelector('.stat-grid')) {
     body.innerHTML = '<div class="my-stats-loading">Loading your stats...</div>';
   }
@@ -492,6 +511,10 @@ async function refreshMyStats() {
 function renderMyStatsYesterday(section, yesterday) {
   if (!yesterday) {
     section.textContent = 'Yesterday’s stats are unavailable.';
+    return;
+  }
+  if (yesterday.unauthorized) {
+    section.textContent = 'Not signed in to Discord, so yesterday’s word is unavailable.';
     return;
   }
   const { before, word, after } = splitYesterdayLine(yesterday.wordData, yesterday.dailyStats);
