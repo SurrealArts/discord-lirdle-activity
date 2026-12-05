@@ -142,7 +142,9 @@ async function authenticateWithRetry(clientId, maxRetries = 3) {
 
       const data = await response.json();
       if (!data.access_token) {
-        throw new Error(`Backend token exchange failed. Discord API said: ${JSON.stringify(data)}`);
+        throw new Error(
+          `Token exchange rejected (HTTP ${response.status}): ${JSON.stringify(data)}`,
+        );
       }
 
       try {

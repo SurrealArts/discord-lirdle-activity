@@ -350,7 +350,7 @@ Model.prototype = {
         body: JSON.stringify(payload),
       });
 
-      if (!response.ok) throw new Error('Network response was not ok');
+      if (!response.ok) throw new Error(`Guess rejected with HTTP ${response.status}`);
 
       const {
         guessedIt,
