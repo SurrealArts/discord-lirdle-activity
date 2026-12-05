@@ -1,17 +1,24 @@
 import express from 'express';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { clog } from '@lirdle/logger';
 
 const router = express.Router();
 
 // Exchanging a code is the one place the client secret is spent, so a code may
-// only be traded by the browser session that asked for it: the page fetches a
-// challenge first and must return the same nonce in the body and in a
-// host-scoped, SameSite=Strict cookie. Another origin can neither read the nonce
-// nor have that cookie attached, so a leaked code is not enough on its own.
-const CHALLENGE_COOKIE = 'lirdle_oauth_nonce';
+// only be traded by a client that asked for a challenge first: the page fetches
+// a nonce and must return it with the code. The nonce cannot travel in a cookie
+// because the Activity runs in Discord's iframe, where browsers drop third-party
+// cookies — that left desktop and browser players failing the exchange with
+// "Missing or expired token challenge" while the mobile client still worked.
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
-const CHALLENGE_PATH = '/api/token';
+const MAX_CHALLENGES = 5000;
+
+/**
+ * Outstanding challenges: nonce -> expiry. A nonce is spent by the exchange, so
+ * an issued challenge is good for exactly one token request.
+ * @type {Map<string, number>}
+ */
+const challenges = new Map();
 
 // These will be set by the main app
 let CLIENT_ID;
@@ -26,42 +33,40 @@ router.setDependencies = function (deps) {
   CLIENT_SECRET = deps.CLIENT_SECRET;
 };
 
-/** @param {import('express').Request} req */
-function readCookie(req, name) {
-  const header = req.headers.cookie;
-  if (!header) return null;
-  for (const part of header.split(';')) {
-    const [key, ...value] = part.trim().split('=');
-    if (key === name) return decodeURIComponent(value.join('='));
+/** Drop expired challenges, then the oldest if the table is still full. */
+function pruneChallenges() {
+  const now = Date.now();
+  for (const [nonce, expiresAt] of challenges) {
+    if (now >= expiresAt) challenges.delete(nonce);
   }
-  return null;
+  while (challenges.size > MAX_CHALLENGES) {
+    const oldest = challenges.keys().next().value;
+    if (oldest === undefined) break;
+    challenges.delete(oldest);
+  }
 }
 
 /**
- * Does the request carry the challenge this browser was issued? The cookie is
- * cleared after each exchange, so a nonce is good for one token request.
- * @param {import('express').Request} req
+ * Spend a challenge. Returns false for an unknown, expired, or reused nonce.
+ * @param {unknown} nonce
  */
-function hasChallenge(req) {
-  const { nonce } = req.body ?? {};
-  const cookie = readCookie(req, CHALLENGE_COOKIE);
-  if (typeof nonce !== 'string' || !cookie || nonce.length !== cookie.length) return false;
-  return timingSafeEqual(Buffer.from(nonce), Buffer.from(cookie));
+function consumeChallenge(nonce) {
+  if (typeof nonce !== 'string' || nonce.length === 0) return false;
+  pruneChallenges();
+  const expiresAt = challenges.get(nonce);
+  if (expiresAt === undefined) return false;
+  challenges.delete(nonce);
+  return Date.now() < expiresAt;
 }
 
 /**
  * GET /api/token/challenge
- * Start a token exchange: returns a nonce and stores it in this host's cookie.
+ * Start a token exchange: issue a single-use nonce for the caller.
  */
 router.get('/api/token/challenge', (req, res) => {
+  pruneChallenges();
   const nonce = randomBytes(32).toString('hex');
-  res.cookie(CHALLENGE_COOKIE, nonce, {
-    httpOnly: true,
-    sameSite: 'strict',
-    secure: req.secure,
-    path: CHALLENGE_PATH,
-    maxAge: CHALLENGE_TTL_MS,
-  });
+  challenges.set(nonce, Date.now() + CHALLENGE_TTL_MS);
   res.set('Cache-Control', 'no-store');
   res.json({ nonce });
 });
@@ -75,10 +80,9 @@ router.post('/api/token', async (req, res) => {
   if (typeof code !== 'string' || code.length === 0) {
     return res.status(400).json({ error: 'Missing authorization code' });
   }
-  if (!hasChallenge(req)) {
+  if (!consumeChallenge(req.body?.nonce)) {
     return res.status(403).json({ error: 'Missing or expired token challenge' });
   }
-  res.clearCookie(CHALLENGE_COOKIE, { path: CHALLENGE_PATH });
 
   try {
     const response = await fetch(`https://discord.com/api/oauth2/token`, {
