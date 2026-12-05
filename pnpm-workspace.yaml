@@ -9,6 +9,8 @@ allowBuilds:
   cloudflared: true
   prisma: true
 overrides:
+  cross-spawn: '>=7.1.0'
+  minimatch: '>=11.0.10 <12'
   hono: '>=4.13.16'
   find-my-way: '>=9.7.0'
   valibot: '>=1.4.2'
