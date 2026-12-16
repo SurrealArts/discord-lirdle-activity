@@ -11,13 +11,16 @@ import { generateGridDashboard } from '../utils/imageGenerator.js';
 import { resolvePlayerIdentities } from '../utils/leaderboardEmbed.js';
 import { launchLirdleActivity } from '../utils/launchActivity.js';
 
-// Process-local only: interval handles. The dashboard identity itself lives in
-// the database, so it survives restarts and is shared between bot instances.
+// Process-local only: interval handles and the latest rendered attachment per
+// dashboard message. The dashboard identity itself lives in the database, so it
+// survives restarts and is shared between bot instances.
 const activeDashboards = new Map();
+const dashboardLatestAttachment = new Map();
 
 const INSTANCE_ID = randomUUID();
 const POLL_MS = 10_000;
 const LEASE_MS = 60_000;
+const DISCORD_EPOCH_MS = 1420070400000;
 // Replace a dashboard only when the channel has moved on (its newest message is
 // well past the dashboard) and the dashboard has already been live for a while.
 // Without the age gate a busy channel would repost every few minutes.
@@ -48,10 +51,10 @@ function createPlayNowButton() {
     .setStyle(ButtonStyle.Primary);
 }
 
-/** Discord snowflake -> creation time in ms (0 when malformed). */
+/** Discord snowflake -> Unix creation time in ms (0 when malformed). */
 function snowflakeTime(id) {
   try {
-    return Number(BigInt(id) >> 22n);
+    return Number(BigInt(id) >> 22n) + DISCORD_EPOCH_MS;
   } catch {
     return 0;
   }
@@ -67,8 +70,10 @@ function isBuried(channel, messageId) {
   const newest = channel?.lastMessageId;
   if (!newest || newest === messageId) return false;
   const createdAt = snowflakeTime(messageId);
+  const newestAt = snowflakeTime(newest);
+  if (!createdAt || !newestAt) return false;
   if (Date.now() - createdAt < MIN_DASHBOARD_AGE_MS) return false;
-  return snowflakeTime(newest) - createdAt > BURIED_AFTER_MS;
+  return newestAt - createdAt > BURIED_AFTER_MS;
 }
 
 /**
@@ -116,9 +121,9 @@ async function clearDashboardRecord(guildId, messageId) {
 }
 
 /**
- * Take a dashboard out of service. A replaced message is deleted so a busy
- * channel does not collect one "outdated" copy per repost; the day's last
- * dashboard is instead kept with a closing note and its final image.
+ * Take a dashboard out of service in place: turn the embed grey, update its
+ * footer (`OUTDATED` when replaced mid-day, `DAY ENDED` at day rollover), and
+ * keep its final board image visible instead of deleting the message.
  * @param {import('discord.js').Client} client
  * @param {string} channelId
  * @param {string} messageId
@@ -129,28 +134,44 @@ async function retireDashboard(client, channelId, messageId, kind) {
     const channel = await client.channels.fetch(channelId).catch(() => null);
     if (!channel?.isTextBased()) return;
 
-    if (kind === 'superseded') {
-      await channel.messages.delete(messageId).catch(() => {});
-      return;
-    }
-
     const message = await channel.messages.fetch(messageId, { force: true }).catch(() => null);
     const currentEmbed = message?.embeds[0];
     if (!currentEmbed) return;
 
+    const footerText =
+      kind === 'superseded'
+        ? 'OUTDATED • Scroll down for updated dashboard'
+        : "DAY ENDED • Check out today's leaderboard";
+
     const retiredEmbed = EmbedBuilder.from(currentEmbed)
       .setColor('#6b7280')
-      .setFooter({ text: "DAY ENDED • Check out today's leaderboard" });
+      .setFooter({ text: footerText });
 
-    const image = message.attachments.first();
-    if (image) retiredEmbed.setImage(`attachment://${image.name}`);
+    const currentTitle = currentEmbed.title ?? currentEmbed.data?.title;
+    if (currentTitle?.startsWith('🔴')) {
+      retiredEmbed.setTitle(currentTitle.replace(/^🔴\s*/, ''));
+    }
 
-    await message.edit({
-      embeds: [retiredEmbed],
-      attachments: image ? [{ id: image.id, filename: image.name }] : [],
-    });
+    const editPayload = { embeds: [retiredEmbed] };
+    const lastAttachment = dashboardLatestAttachment.get(messageId);
+
+    if (lastAttachment) {
+      retiredEmbed.setImage('attachment://lirdle-live.png');
+      editPayload.files = [lastAttachment];
+      editPayload.attachments = [];
+    } else {
+      const attachedImage = message.attachments.first();
+      if (attachedImage) {
+        retiredEmbed.setImage(`attachment://${attachedImage.name}`);
+        editPayload.attachments = [{ id: attachedImage.id, filename: attachedImage.name }];
+      }
+    }
+
+    await message.edit(editPayload);
   } catch {
     /* the message may already be gone */
+  } finally {
+    dashboardLatestAttachment.delete(messageId);
   }
 }
 
@@ -283,6 +304,7 @@ function startPolling(client, { guildId, channelId, messageId, date, message = n
       files: [attachment],
       attachments: [],
     });
+    dashboardLatestAttachment.set(messageId, attachment);
   };
 
   const interval = setInterval(async () => {
@@ -307,6 +329,7 @@ function startPolling(client, { guildId, channelId, messageId, date, message = n
           `[apps/bot/interactions/lirdle.js] Live dashboard ${messageId} is gone; stopping its poller`,
         );
         await clearDashboardRecord(guildId, messageId).catch(() => {});
+        dashboardLatestAttachment.delete(messageId);
         stop();
         return;
       }
@@ -437,11 +460,13 @@ async function createDashboard(client, guildId, requestedChannelId = null) {
   // Post the board right away (empty when nobody has played yet) instead of a
   // "Loading live data..." placeholder that only clears once a session exists.
   const row = new ActionRowBuilder().addComponents(createPlayNowButton());
+  const initialBoard = await renderLiveBoard([], today);
   const dashboardMessage = await channel.send({
     embeds: [buildLiveEmbed(today)],
-    files: [await renderLiveBoard([], today)],
+    files: [initialBoard],
     components: [row],
   });
+  dashboardLatestAttachment.set(dashboardMessage.id, initialBoard);
 
   await db.guildConfig.update({
     where: { guildId },
@@ -618,7 +643,15 @@ async function resumeDashboards(client) {
   }
 }
 
-export { createDashboard, createPlayNowButton, resumeDashboards };
+export {
+  createDashboard,
+  createPlayNowButton,
+  resumeDashboards,
+  retireDashboard,
+  snowflakeTime,
+  isBuried,
+  dashboardLatestAttachment,
+};
 
 export const run = async (client, interaction) => {
   await launchLirdleActivity(interaction, 'apps/bot/interactions/lirdle.js');
