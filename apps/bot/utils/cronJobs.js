@@ -30,6 +30,35 @@ function createPlayNowRow() {
   return new ActionRowBuilder().addComponents(button);
 }
 
+/**
+ * Build a player entry for the daily leaderboard dashboard. Only finished games
+ * (`won === true`) receive `changes` and `isFinished: true` so truth boxes are
+ * revealed for solved games and hidden for unfinished ones even after day-end.
+ * @param {{ userId: string, guesses?: string|null, tries: number, won: boolean }} session
+ * @param {{ username?: string, avatarUrl?: string|null }|undefined} identity
+ */
+export function buildDailyLeaderboardPlayer(session, identity) {
+  let state = {};
+  try {
+    state = JSON.parse(session.guesses || '{}');
+  } catch {
+    // Malformed blob: fall back to denormalized tries.
+  }
+  const guessArray = Array.isArray(state.guessWords) ? state.guessWords : [];
+  const won = session.won === true;
+  return {
+    userId: session.userId,
+    username: identity?.username || session.userId.slice(0, 8),
+    avatarUrl: identity?.avatarUrl ?? null,
+    guessWords: guessArray,
+    perceivedScores: Array.isArray(state.scores) ? state.scores : [],
+    changes: won && Array.isArray(state.changes) ? state.changes : [],
+    won,
+    isFinished: won,
+    tries: session.tries > 0 ? session.tries : guessArray.length,
+  };
+}
+
 export async function runDailyLeaderboard(client, targetDateOverride = null) {
   clog(console.log, '[apps/bot/utils/cronJobs.js] Running Daily Leaderboard...');
 
@@ -72,26 +101,9 @@ export async function runDailyLeaderboard(client, targetDateOverride = null) {
         sessions.map((session) => session.userId),
       );
 
-      const players = sessions.map((session) => {
-        const identity = identities.get(session.userId);
-        let state = {};
-        try {
-          state = JSON.parse(session.guesses || '{}');
-        } catch {
-          // Malformed blob: fall back to denormalized tries.
-        }
-        const guessArray = Array.isArray(state.guessWords) ? state.guessWords : [];
-        return {
-          userId: session.userId,
-          username: identity?.username || session.userId.slice(0, 8),
-          avatarUrl: identity?.avatarUrl ?? null,
-          guessWords: guessArray,
-          perceivedScores: Array.isArray(state.scores) ? state.scores : [],
-          won: session.won === true,
-          isFinished: session.won === true,
-          tries: session.tries > 0 ? session.tries : guessArray.length,
-        };
-      });
+      const players = sessions.map((session) =>
+        buildDailyLeaderboardPlayer(session, identities.get(session.userId)),
+      );
 
       // Same ordering as getLeaderboard: winners first by fewest tries, then
       // unfinished players by fewest tries. Unfinished players used to be

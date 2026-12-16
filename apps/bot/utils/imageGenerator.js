@@ -70,7 +70,7 @@ export async function generateLirdleImage(
     const guess = guessWords[row];
     const perceivedScoreRow = perceivedScores[row];
 
-    const changeLine = changes && changes[row] ? changes[row] : null;
+    const changeLine = Array.isArray(changes) ? changes[row] : null;
 
     for (let col = 0; col < 5; col++) {
       const cellX = 20 + col * (CELL_SIZE + GAP);
@@ -92,7 +92,7 @@ export async function generateLirdleImage(
       }
 
       const perceivedColor = getColorCode(perceivedScoreRow[col]);
-      const isLying = changeLine && changeLine[0] === col;
+      const isLying = Array.isArray(changeLine) && changeLine[0] === col;
       const trueColor = isLying ? getColorCode(changeLine[1]) : perceivedColor;
 
       // Render Truth Outer Border
@@ -265,7 +265,7 @@ export async function generateGridDashboard(players, title) {
       displayScores = player.perceivedScores.slice(startIndex);
     }
 
-    const changesArray = player.changes || [];
+    const changesArray = Array.isArray(player.changes) ? player.changes : [];
 
     // Render 6 rows
     const gridX = colCenter - GRID_WIDTH / 2;
@@ -316,7 +316,7 @@ export async function generateGridDashboard(players, title) {
         }
 
         const perceivedColor = getColorCode(perceivedScoreRow[col]);
-        const isLying = changeLine && changeLine[0] === col;
+        const isLying = Array.isArray(changeLine) && changeLine[0] === col;
         const trueColor = isLying ? getColorCode(changeLine[1]) : perceivedColor;
 
         if (player.isFinished && isLying) {
