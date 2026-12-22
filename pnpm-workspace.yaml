@@ -15,6 +15,7 @@ overrides:
   find-my-way: '>=9.7.0'
   valibot: '>=1.4.2'
   effect: '>=3.22.1 <4'
+  mysql2: '>=3.25.0 <4'
   '@discord/embedded-app-sdk>zod': '4.6.7'
 minimumReleaseAgeExclude:
   - hono
